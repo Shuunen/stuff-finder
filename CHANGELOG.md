@@ -2,16 +2,25 @@
 
 All notable changes to stuff-finder are documented here.
 
-## [Unreleased]
+## [3.5.0] - 2026-12-04
 
 ### Added
 
 - Send a `Content-Security-Policy` header that only runs the scripts of the app, with a nonce stamped on them at build time
 - Serve a `robots.txt` that lets crawlers index the site, in place of the misspelled `robot.txt`
 - App icons listed in the web app manifest, so the app can be installed
+- Open a box page that shows the items of a box drawer by drawer, with a link to the other drawers
+- Scan a QR code from the floating dock to jump to an item
+- Show the recently added and updated items on the home page
+- Count the items with a broken photo on the metrics page, checked on demand
+- Show the result count next to the back button on the search page on mobile
+- Share one app header, page title and list heading, and one image component for item photos, on every page
 
 ### Changed
 
+- Refresh the look of the forms, lists, floating dock, speed dial and item actions menu, with animated menus
+- Hide the home action of the speed dial on the home page
+- Redesign the metrics page with storage locations as bars sortable by name (default), value or items, ranked top 10 with prices, items to give as a grid, an average value per item and a data health card, the metrics blocks fade in when the page loads, the storage locations sort themselves by name on load and slide when sorted, their bars resize a bit after, the page has no main card and its title sits next to the back and home buttons
 - Move the pnpm build allowlist to `allowBuilds`
 - Fail fast when the dev or preview port is already taken
 - Stop reporting the compressed size of the files at build time

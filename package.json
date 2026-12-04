@@ -92,5 +92,5 @@
     "up:deps": "pnpm update --recursive --latest && echo up:deps completed successfully"
   },
   "type": "module",
-  "version": "3.4.1"
+  "version": "3.5.0"
 }
