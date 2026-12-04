@@ -3,6 +3,34 @@
   --animate-fade-in: fade-in 0.45s ease-out both;
   --animate-bounce-in-left: bounce-in-left 1.1s linear both;
   --animate-tape-apply: tape-apply 0.5s cubic-bezier(0.2, 0, 0.3, 1) both;
+  --animate-menu-pop: menu-pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  --animate-menu-item: menu-item-in 0.3s ease-out both;
+}
+
+@keyframes menu-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.85) rotate(-6deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(0) scale(1.04) rotate(0.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(-1deg);
+  }
+}
+
+@keyframes menu-item-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 @keyframes fade-up {

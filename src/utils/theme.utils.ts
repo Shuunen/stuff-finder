@@ -36,6 +36,40 @@ const themeOptions: ThemeOptions = {
         },
       ],
     },
+    MuiListItemIcon: {
+      styleOverrides: {
+        root: {
+          color: 'var(--color-black)',
+          minWidth: '36px !important',
+        },
+      },
+    },
+    MuiMenu: {
+      styleOverrides: {
+        list: {
+          padding: '6px',
+        },
+        paper: {
+          background: 'var(--color-white)',
+          border: '2px solid var(--color-black)',
+          borderRadius: '12px',
+          boxShadow: '3px 3px 0 var(--color-black)',
+          marginTop: '8px',
+        },
+      },
+    },
+    MuiMenuItem: {
+      styleOverrides: {
+        root: {
+          '&:hover, &.Mui-focusVisible': {
+            background: 'var(--color-pastel-1)',
+          },
+          borderRadius: '8px',
+          color: 'var(--color-black)',
+          fontWeight: 'bold',
+        },
+      },
+    },
   },
   typography: {
     fontFamily: "'Bricolage Grotesque', system-ui, sans-serif",
