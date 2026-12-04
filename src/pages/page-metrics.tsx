@@ -1,51 +1,49 @@
+// oxlint-disable react/no-multi-comp
+import LocalOfferIcon from '@mui/icons-material/LocalOffer'
 import OutboxIcon from '@mui/icons-material/Outbox'
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart'
 import SpeedIcon from '@mui/icons-material/Speed'
-import { memo, type ReactNode, useCallback, useMemo, useState } from 'react'
-// oxlint-disable react/no-multi-comp
+import { kebabCase } from 'es-toolkit'
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { tw } from 'shuutils'
 import { AppButton } from '../components/app-button'
+import { AppCard } from '../components/app-card'
+import { AppFadeUp } from '../components/app-fade-up'
 import { AppItemList } from '../components/app-item-list'
+import { AppMetricItemsToGive } from '../components/app-metric-items-to-give'
+import { AppMetricStat } from '../components/app-metric-stat'
+import { AppMetricStorageLocations } from '../components/app-metric-storage-locations'
+import { AppMetricTopItems } from '../components/app-metric-top-items'
 import { AppPageCard } from '../components/app-page-card'
-import type { MuiIcon } from '../types/icons.types'
 import type { Item } from '../types/item.types'
 import { updateItem } from '../utils/item.utils'
 import { logger } from '../utils/logger.utils'
 import { state, watchState } from '../utils/state.utils'
-import { calculateMetrics, formatCurrency, type MetricsData, topValueItems } from './page-metrics.utils'
+import { findItemsWithBrokenPhoto } from './page-metrics.broken-photos'
+import { calculateMetrics, formatCurrency, type MetricsData } from './page-metrics.utils'
 
 // oxlint-disable-next-line no-magic-numbers
 const priceList = [1, 2, 5, 10, 20, 50, 100, 200] as const
 
 type MetricCardProps = {
-  amount?: number | string
   children?: ReactNode
   color: string
-  icon?: MuiIcon
   items?: Item[]
   loadingItemIds?: Item['$id'][]
   title: string
 }
 
-const iconStyle = { fontSize: '3rem' }
-
 function MetricCardComponent(props: MetricCardProps) {
-  const { title, color, amount, icon: Icon, items, children, loadingItemIds } = props
+  const { title, color, items, children, loadingItemIds } = props
   const isHidden = items?.length === 0
 
   return (
-    <div className={`relative flex gap-6 rounded-lg border border-black/20 bg-white p-6 whitespace-nowrap shadow-sm ${color} ${isHidden ? 'hidden' : ''}`}>
-      {amount && Icon && (
-        <div className="flex items-center">
-          <Icon className="opacity-30" sx={iconStyle} />
-          <p className="text-3xl font-bold">{amount}</p>
-        </div>
-      )}
-      <div className={`flex w-full flex-col ${amount ? 'justify-center' : ''}`}>
+    <div data-testid={kebabCase(`metric-card-${title.split(' :')[0]}`)} className={`relative flex gap-4 rounded-lg border border-black/20 bg-white p-6 whitespace-nowrap shadow-sm ${color} ${isHidden ? 'hidden' : ''}`}>
+      <div className="flex w-full flex-col gap-2">
         <h2 className="text-xl font-semibold text-current">{title}</h2>
         {(children || items) && (
-          <div className="max-h-96 space-y-3 overflow-y-auto">
-            {items && <AppItemList display="list" items={items} loadingItemIds={loadingItemIds} />}
+          <div className="scroll-shadow max-h-96 space-y-3 overflow-y-auto rounded-md bg-grey/10 p-1">
+            {items && <AppItemList className="mb-0" display="list" items={items} loadingItemIds={loadingItemIds} />}
             {!items && children}
           </div>
         )}
@@ -58,18 +56,6 @@ function MetricCardComponent(props: MetricCardProps) {
 const MetricCard = memo(MetricCardComponent)
 
 MetricCard.displayName = 'MetricCard'
-
-function MetricCardEntry({ title, subtitle, value }: { title: string; subtitle: string; value: string }) {
-  return (
-    <div className="mr-3 flex items-center justify-between rounded-md border border-black/20 p-3">
-      <div className="max-w-4/5 flex-1">
-        <h4 className="truncate font-medium text-black">{title}</h4>
-        <p className="text-sm text-grey">{subtitle}</p>
-      </div>
-      <p className="font-medium">{value}</p>
-    </div>
-  )
-}
 
 function removeItemsFromList(items: Item[], itemIds: string[]) {
   const itemIdsSet = new Set(itemIds)
@@ -118,8 +104,8 @@ function PriceButtons({ onPriceClick, selection }: { onPriceClick: (price: numbe
   const label = selection.length > 1 ? `${selection.length} selected items` : 'selected item'
   return (
     <>
-      <p>Set price for the {label} :</p>
-      <div className="flex gap-4">
+      <p data-testid="metrics-price-prompt">Set price for the {label} :</p>
+      <div className="flex gap-4" data-testid="metrics-price-buttons">
         {priceList.map(price => (
           <AppButton name={`price-${price}`} key={price} label={`${price} €`} onClick={() => onPriceClick(price)} />
         ))}
@@ -157,6 +143,59 @@ const MetricCardMissingPriceList = memo(MetricCardMissingPriceListComponent)
 
 MetricCardMissingPriceList.displayName = 'MetricCardMissingPriceList'
 
+function MetricCardBrokenPhotosComponent({ items }: { items: Item[] }) {
+  const [result, setResult] = useState<{ brokenIds: string[]; checkedKey: string }>({ brokenIds: [], checkedKey: '' })
+  // only the photos matter, so an update of anything else (a price for example) does not restart the whole check
+  const photosKey = JSON.stringify(items.map(item => [item.$id, item.photos]))
+  const itemsReference = useRef(items)
+  useEffect(() => {
+    itemsReference.current = items
+  }, [items])
+  useEffect(() => {
+    let isCancelled = false
+    async function check() {
+      const brokenItems = await findItemsWithBrokenPhoto(itemsReference.current)
+      if (!isCancelled) setResult({ brokenIds: brokenItems.map(item => item.$id), checkedKey: photosKey })
+    }
+    void check()
+    return () => {
+      isCancelled = true
+    }
+  }, [photosKey])
+  // read from the live items so a rename or a price change shows up without a new check
+  const brokenItems = useMemo(() => items.filter(item => result.brokenIds.includes(item.$id)), [items, result.brokenIds])
+  const isChecking = result.checkedKey !== photosKey
+  const title = `Items with a photo that fails to load : ${brokenItems.length}${isChecking ? ' (checking...)' : ''}`
+  if (brokenItems.length === 0)
+    return (
+      <MetricCard color={isChecking ? tw('text-blue-700') : tw('text-green-600')} title={title}>
+        <p className="p-4 whitespace-normal">{isChecking ? 'Checking every photo, this can take a moment...' : 'All photos load correctly.'}</p>
+      </MetricCard>
+    )
+  return <MetricCard color={tw('text-red-600')} items={brokenItems} title={title} />
+}
+
+const MetricCardBrokenPhotos = memo(MetricCardBrokenPhotosComponent)
+
+MetricCardBrokenPhotos.displayName = 'MetricCardBrokenPhotos'
+
+function OnDemandPhotoCheck({ items }: { items: Item[] }) {
+  const [isStarted, setIsStarted] = useState(false)
+  const start = useCallback(() => {
+    setIsStarted(true)
+  }, [])
+  if (isStarted) return <MetricCardBrokenPhotos items={items} />
+  return (
+    <AppCard name="metric-data-health" className="gap-3 bg-pastel-1">
+      <h2>Data health</h2>
+      <p className="text-sm">Checks every photo and lists the ones that fail to load.</p>
+      <div>
+        <AppButton name="check-photos" label="Check photos that fail to load" onClick={start} />
+      </div>
+    </AppCard>
+  )
+}
+
 export function PageMetrics({ ...properties }: Readonly<Record<string, unknown>>) {
   logger.debug('PageMetrics', { properties })
   const [items, setItems] = useState(state.items)
@@ -165,30 +204,42 @@ export function PageMetrics({ ...properties }: Readonly<Record<string, unknown>>
   })
   const metrics = useMemo(() => calculateMetrics(items), [items])
   return (
-    <AppPageCard cardTitle="Metrics" pageCode="metrics" pageTitle="Metrics">
-      <div className="flex flex-col">
+    <AppPageCard cardTitle="Metrics" hasCard={false} pageCode="metrics" pageTitle="Metrics">
+      <div className="flex w-full flex-col gap-6">
         {/* Amounts */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          <MetricCard amount={metrics.totalItems} color={tw('text-purple-700')} icon={SpeedIcon} title="items registered" />
-          <MetricCard amount={metrics.itemsToGive.length} color={tw('text-green-600')} icon={OutboxIcon} title="items to give" />
-          <MetricCard amount={formatCurrency(metrics.totalValue)} color={tw('text-blue-600')} icon={ShoppingCartIcon} title="total value" />
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          <AppFadeUp delay={0}>
+            <AppMetricStat amount={metrics.totalItems} background={tw('bg-pastel-6')} icon={SpeedIcon} label="items registered" />
+          </AppFadeUp>
+          <AppFadeUp delay={80}>
+            <AppMetricStat amount={metrics.itemsToGive.length} background={tw('bg-pastel-2')} icon={OutboxIcon} label="items to give" />
+          </AppFadeUp>
+          <AppFadeUp delay={160}>
+            <AppMetricStat amount={formatCurrency(metrics.totalValue)} background={tw('bg-pastel-3')} icon={ShoppingCartIcon} label="total value" />
+          </AppFadeUp>
+          <AppFadeUp delay={240}>
+            <AppMetricStat amount={`≈ ${formatCurrency(metrics.averageValue)}`} background={tw('bg-pastel-1')} icon={LocalOfferIcon} label="avg. per item" />
+          </AppFadeUp>
         </div>
-        {/* Lists */}
+        {/* Storage locations, most valuable items and data health */}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
+          <AppFadeUp className="lg:col-span-3" delay={200}>
+            <AppMetricStorageLocations boxAnalysis={metrics.boxAnalysis} />
+          </AppFadeUp>
+          <AppFadeUp className="flex flex-col gap-6 lg:col-span-2" delay={300}>
+            <AppMetricTopItems items={metrics.topValueItems} />
+            {/* On demand check, it calls the backend for each photo */}
+            <OnDemandPhotoCheck items={items} />
+          </AppFadeUp>
+        </div>
+        <AppMetricItemsToGive items={metrics.itemsToGive} />
+        {/* Things to fix, each list is hidden when it is empty */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <MetricCard color={tw('text-red-600')} items={metrics.itemsNotPrinted} title={`Items not printed : ${metrics.itemsNotPrinted.length}`} />
           <MetricCard color={tw('text-red-600')} items={metrics.itemsWithoutLocation} title={`Items without location : ${metrics.itemsWithoutLocation.length}`} />
           <MetricCard color={tw('text-red-600')} items={metrics.itemsWithoutPhoto} title={`Items without photo : ${metrics.itemsWithoutPhoto.length}`} />
           <MetricCard color={tw('text-red-600')} items={metrics.itemsWithPhotoUrl} title={`Items with a photo url instead of an upload : ${metrics.itemsWithPhotoUrl.length}`} />
           <MetricCardMissingPriceList metrics={metrics} />
-          <MetricCard color={tw('text-blue-700')} title="Storage locations">
-            {Object.entries(metrics.boxAnalysis)
-              .toSorted((entryA, entryB) => entryA[0].localeCompare(entryB[0]))
-              .map(([box, data]) => (
-                <MetricCardEntry key={box} subtitle={`${data.count} items`} title={box || 'No box specified'} value={formatCurrency(data.totalValue)} />
-              ))}
-          </MetricCard>
-          <MetricCard color={tw('text-green-700')} items={metrics.topValueItems} title={`Top ${topValueItems} most valuable`} />
-          <MetricCard color={tw('text-yellow-700')} items={metrics.itemsToGive} title={`Items to give : ${metrics.itemsToGive.length}`} />
         </div>
       </div>
     </AppPageCard>
