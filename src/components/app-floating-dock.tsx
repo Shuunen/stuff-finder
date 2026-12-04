@@ -1,4 +1,5 @@
 import MicIcon from '@mui/icons-material/Mic'
+import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner'
 import SearchIcon from '@mui/icons-material/Search'
 import { navigateToSearch } from '../pages/page-search.const'
 import { logger } from '../utils/logger.utils'
@@ -16,16 +17,21 @@ function onSearch(event: React.KeyboardEvent<HTMLInputElement>) {
   navigateToSearch(value)
 }
 
-type DockProps = { isUsable: boolean; onSpeech: () => void; placeholder: string; searchRef: React.RefObject<HTMLInputElement | null> }
+const buttonClass = 'flex! h-8 min-w-8! grow-0 overflow-hidden rounded-full! transition-colors hover:text-primary!'
 
-export function AppFloatingDock({ isUsable, onSpeech, placeholder, searchRef }: DockProps) {
+type DockProps = { isUsable: boolean; onScan: () => void; onSpeech: () => void; placeholder: string; searchRef: React.RefObject<HTMLInputElement | null> }
+
+export function AppFloatingDock({ isUsable, onScan, onSpeech, placeholder, searchRef }: DockProps) {
   return (
     <AppPill className="flex w-full max-w-96 items-center justify-between bg-white" name="quick-search">
       <div className="flex grow items-center gap-3">
         <SearchIcon />
-        <input className="mt-0.5 grow bg-transparent font-display text-grey outline-none" disabled={!isUsable} onKeyUp={onSearch} placeholder={placeholder} ref={searchRef} />
+        <input data-testid="app-floating-dock-input" className="mt-0.5 grow bg-transparent font-display text-grey outline-none" disabled={!isUsable} onKeyUp={onSearch} placeholder={placeholder} ref={searchRef} />
       </div>
-      <AppButton className="flex! h-8 min-w-8! grow-0 overflow-hidden rounded-full! pr-0! pl-3!" name="speak-search" onClick={onSpeech} startIcon={<MicIcon fontSize="small" />} variant="text" />
+      <div className="flex items-center">
+        <AppButton className={`${buttonClass} pr-0! pl-3!`} name="speak-search" onClick={onSpeech} startIcon={<MicIcon fontSize="small" />} variant="text" />
+        <AppButton className={`${buttonClass} pr-0! pl-3!`} name="scan-search" onClick={onScan} startIcon={<QrCodeScannerIcon fontSize="small" />} variant="text" />
+      </div>
     </AppPill>
   )
 }

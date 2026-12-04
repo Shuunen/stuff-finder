@@ -4,7 +4,6 @@ import HomeIcon from '@mui/icons-material/Home'
 import HourglassTop from '@mui/icons-material/HourglassTop'
 import InsightsIcon from '@mui/icons-material/Insights'
 import QrCodeScannerIcon from '@mui/icons-material/QrCodeScanner'
-import RefreshIcon from '@mui/icons-material/Refresh'
 import SettingsIcon from '@mui/icons-material/Settings'
 import type { FabProps } from '@mui/material'
 import Fade from '@mui/material/Fade'
@@ -31,7 +30,6 @@ const actions = [
   { handleClick: () => navigate('/settings'), icon: <SettingsIcon />, name: 'Settings' },
   { handleClick: () => navigate('/metrics'), icon: <InsightsIcon />, name: 'Metrics' },
   { handleClick: () => navigate('/scan'), icon: <QrCodeScannerIcon />, name: 'Scan' },
-  { handleClick: () => globalThis.location.reload(), icon: <RefreshIcon />, name: 'Reload' },
 ]
 
 // oxlint-disable-next-line max-lines-per-function
@@ -57,8 +55,9 @@ export function AppSpeedDial({ isLoading = false, isSettingsRequired = false }: 
   const onMouseLeave = useCallback(() => {
     onMouse('leave')
   }, [onMouse])
-  const options: Partial<FabProps> = {
+  const options: Partial<FabProps> & { 'data-testid': string } = {
     color: 'default',
+    'data-testid': 'speed-dial-fab',
     sx: {
       '&:hover': { backgroundColor: 'white', boxShadow: '2px 2px 0 var(--color-black)' },
       backgroundColor: 'white',
@@ -68,15 +67,19 @@ export function AppSpeedDial({ isLoading = false, isSettingsRequired = false }: 
     },
   } as const
   const icon = useMemo(() => (isLoading ? <HourglassTop /> : <SpeedDialIcon />), [isLoading])
-  const availableActions = useMemo(() => (isSettingsRequired ? actions.filter(action => ['Home', 'Settings'].includes(action.name)) : actions), [isSettingsRequired])
-  const isQuickSearchAvailable = path !== '/'
+  const isHome = path === '/'
+  const availableActions = useMemo(() => {
+    const visibleActions = isHome ? actions.filter(action => action.name !== 'Home') : actions // already on home, a home button is useless
+    return isSettingsRequired ? visibleActions.filter(action => ['Home', 'Settings'].includes(action.name)) : visibleActions
+  }, [isHome, isSettingsRequired])
+  const isQuickSearchAvailable = !isHome
 
   return (
     <>
       <Fade in={isOpen}>
-        <div className="absolute right-0 bottom-0 z-10 size-full" data-component="speed-dial-backdrop" onClick={toggleOpen} />
+        <div className="absolute right-0 bottom-0 z-10 size-full" data-component="speed-dial-backdrop" data-testid="app-speed-dial-backdrop" onClick={toggleOpen} />
       </Fade>
-      <div className="pointer-events-none fixed right-4 bottom-4 z-20 flex w-full items-end justify-end gap-4 md:right-6 md:bottom-6 print:hidden" data-component="speed-dial">
+      <div className="pointer-events-none fixed right-4 bottom-4 z-20 flex w-full items-end justify-end gap-4 md:right-6 md:bottom-6 print:hidden" data-component="speed-dial" data-testid="app-speed-dial">
         <Fade in={isQuickSearchAvailable}>
           <div className="pointer-events-auto mb-1 ml-8 flex grow justify-end">
             <AppQuickSearch />
