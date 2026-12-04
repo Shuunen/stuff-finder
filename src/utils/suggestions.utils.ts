@@ -11,6 +11,7 @@ const keysToCapitalize = new Set(['details', 'name'])
 export const emptyItemSuggestions = {
   $createdAt: [],
   $id: [],
+  $updatedAt: [],
   barcode: [],
   box: [],
   brand: [],

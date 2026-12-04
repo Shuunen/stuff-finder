@@ -16,6 +16,11 @@ export type Item = {
    */
   $id: ItemInfer['$id']
   /**
+   * @description The date when the item was last updated, empty when unknown
+   * @example "2025-02-10T08:12:01.371+00:00"
+   */
+  $updatedAt: ItemInfer['$updatedAt']
+  /**
    * @description Barcode of the item (optional)
    * @example "1234567890123"
    */

@@ -4,6 +4,7 @@ exports[`database.utils > addItemRemotely A no photo 1`] = `
 {
   "$createdAt": "2020-03-01T00:00:00.000Z",
   "$id": "reference-b",
+  "$updatedAt": "2021-08-01T00:00:00.000Z",
   "barcode": "barcode B",
   "box": "B (usb & audio)",
   "brand": "brand B",
@@ -23,6 +24,7 @@ exports[`database.utils > getItemsRemotely C success with 2 items 2`] = `
   {
     "$createdAt": "2020-03-01T00:00:00.000Z",
     "$id": "some-item-uuid-a",
+    "$updatedAt": "2021-08-01T00:00:00.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "brand B",
@@ -41,6 +43,7 @@ exports[`database.utils > getItemsRemotely C success with 2 items 2`] = `
   {
     "$createdAt": "2020-03-01T00:00:00.000Z",
     "$id": "some-other-item-uuid-b",
+    "$updatedAt": "2021-08-01T00:00:00.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "brand B",

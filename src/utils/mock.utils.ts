@@ -8,6 +8,7 @@ export function mockItem(data: Partial<Item> = {}): Item {
   return {
     $createdAt: '2025-07-16T13:42:26.000Z',
     $id: 'rec234',
+    $updatedAt: '2025-07-16T13:42:26.000Z',
     barcode: 'barcode B',
     box: 'B (usb & audio)',
     brand: 'brand B',

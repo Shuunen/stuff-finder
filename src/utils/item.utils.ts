@@ -10,6 +10,7 @@ import { coolAscii } from './strings.utils'
 export const emptyItem = {
   $createdAt: '',
   $id: '',
+  $updatedAt: '',
   barcode: '',
   box: '',
   brand: '',
@@ -155,6 +156,7 @@ export function formToItem(form: typeof itemForm) {
     ...emptyItem,
     $createdAt: new Date().toISOString(),
     $id: id.value,
+    $updatedAt: '',
     barcode: barcode.value,
     box: boxStringToBox(box.value),
     brand: brand.value,
@@ -253,4 +255,29 @@ export async function getItems(items = state.items, itemsTimestamp = state.items
   if (!result.ok) return result
   state.items = result.value
   return Result.ok(`${result.value.length} items loaded ${coolAscii()}`)
+}
+
+/**
+ * Get the most recently created items, newest first
+ * @param items the items to pick from
+ * @param count the maximum number of items to return
+ * @returns the latest items
+ */
+export function getRecentItems(items: Item[], count: number) {
+  return items.toSorted((itemA, itemB) => itemB.$createdAt.localeCompare(itemA.$createdAt)).slice(0, count)
+}
+
+/**
+ * Get the most recently updated items, newest first, ignoring items never updated since their creation
+ * @param items the items to pick from
+ * @param count the maximum number of items to return
+ * @param excludedItems the items to leave out, like the ones already displayed elsewhere
+ * @returns the latest updated items
+ */
+export function getUpdatedItems(items: Item[], count: number, excludedItems: Item[] = []) {
+  const excludedIds = new Set(excludedItems.map(item => item.$id))
+  return items
+    .filter(item => item.$updatedAt > item.$createdAt && !excludedIds.has(item.$id))
+    .toSorted((itemA, itemB) => itemB.$updatedAt.localeCompare(itemA.$updatedAt))
+    .slice(0, count)
 }
