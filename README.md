@@ -22,6 +22,7 @@ _Add an item, print its sticky label, then find it from any screen or by scannin
 
 - Search your stuff by text, voice or barcode/QR scan
 - Add, edit, print (labels with QR code) and browse items, in list or grid view
+- Box page to browse the items of a box drawer by drawer, and recently added/updated items on the home page
 - Offline-first PWA : items are cached in IndexedDB (Dexie) and the app works without network
 - Backend on [Appwrite](https://appwrite.io), fuzzy search with [Fuse.js](https://fusejs.io)
 - Metrics page to get an overview of your inventory
