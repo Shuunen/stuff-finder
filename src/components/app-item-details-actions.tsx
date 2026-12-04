@@ -7,9 +7,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogContentText from '@mui/material/DialogContentText'
 import DialogTitle from '@mui/material/DialogTitle'
-import ListItemIcon from '@mui/material/ListItemIcon'
 import Menu from '@mui/material/Menu'
-import MenuItem from '@mui/material/MenuItem'
 import { useState } from 'react'
 import { copyToClipboard } from 'shuutils'
 import type { Item } from '../types/item.types'
@@ -18,6 +16,9 @@ import { deleteItem } from '../utils/item.utils'
 import { logger } from '../utils/logger.utils'
 import { navigate } from '../utils/navigation.utils'
 import { AppButton } from './app-button'
+import { AppItemActionMenuItem } from './app-item-action-menu-item'
+
+const menuPaperSx = { border: '2px solid var(--color-black)', borderRadius: '12px', boxShadow: '3px 3px 0 var(--color-black)', marginTop: '8px', overflow: 'hidden' }
 
 // oxlint-disable-next-line max-lines-per-function
 export function AppItemDetailsActions({ className, item }: Readonly<{ className?: string; item: Item }>) {
@@ -78,29 +79,32 @@ export function AppItemDetailsActions({ className, item }: Readonly<{ className?
   }
 
   return (
-    <div className={className}>
-      <AppButton aria-controls={isOpen ? 'item-actions-menu' : undefined} aria-expanded={isOpen ? 'true' : undefined} aria-haspopup="true" name="more" label="More" onClick={handleClick} endIcon={<MoreDots />} />
-      <Menu id="item-actions-menu" anchorEl={anchorElement} onClose={closeMenu} open={isOpen}>
-        <MenuItem data-testid="menu-item-edit" onClick={doEdit}>
-          <ListItemIcon>
-            <EditIcon />
-          </ListItemIcon>
-          Edit
-        </MenuItem>
-        <MenuItem data-testid="menu-item-clone" onClick={doClone}>
-          <ListItemIcon>
-            <FileCopyIcon />
-          </ListItemIcon>
-          Clone
-        </MenuItem>
-        <MenuItem data-testid="menu-item-delete" onClick={openDialog}>
-          <ListItemIcon>
-            <DeleteIcon />
-          </ListItemIcon>
-          Delete
-        </MenuItem>
+    <div className={className} data-testid="app-item-details-actions">
+      <AppButton
+        aria-controls={isOpen ? 'item-actions-menu' : undefined}
+        aria-expanded={isOpen ? 'true' : undefined}
+        aria-haspopup="true"
+        name="more"
+        label="More"
+        onClick={handleClick}
+        endIcon={<MoreDots className={isOpen ? 'rotate-90 transition-transform duration-300' : 'transition-transform duration-300'} />}
+      />
+      <Menu
+        data-testid="item-actions-menu"
+        id="item-actions-menu"
+        anchorEl={anchorElement}
+        anchorOrigin={{ horizontal: 'right', vertical: 'bottom' }}
+        transformOrigin={{ horizontal: 'right', vertical: 'top' }}
+        onClose={closeMenu}
+        open={isOpen}
+        slotProps={{ backdrop: { invisible: false, sx: { backgroundColor: 'color-mix(in srgb, var(--color-black) 25%, transparent)' } }, list: { sx: { padding: 0 } }, paper: { className: 'animate-menu-pop', sx: menuPaperSx } }}
+        transitionDuration={0}
+      >
+        <AppItemActionMenuItem color="pastel-3" icon={<EditIcon fontSize="small" />} index={0} label="Edit" name="edit" onClick={doEdit} />
+        <AppItemActionMenuItem color="pastel-2" icon={<FileCopyIcon fontSize="small" />} index={1} label="Clone" name="clone" onClick={doClone} />
+        <AppItemActionMenuItem color="pastel-5" icon={<DeleteIcon fontSize="small" />} index={2} label="Delete" name="delete" onClick={openDialog} />
       </Menu>
-      <Dialog aria-describedby="delete-dialog-description" aria-labelledby="delete-dialog-title" onClose={closeDialog} open={isDialogOpen}>
+      <Dialog data-testid="delete-dialog" aria-describedby="delete-dialog-description" aria-labelledby="delete-dialog-title" onClose={closeDialog} open={isDialogOpen}>
         <DialogTitle id="delete-dialog-title">Delete item ?</DialogTitle>
         <DialogContent>
           <DialogContentText id="delete-dialog-description">We need to confirm the deletion of this item.</DialogContentText>
