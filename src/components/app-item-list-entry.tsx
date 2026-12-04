@@ -5,6 +5,7 @@ import { cn } from '../utils/class.utils'
 import { itemToImageUrl } from '../utils/database.utils'
 import { navigate } from '../utils/navigation.utils'
 import { AppCard } from './app-card'
+import { AppItemImage } from './app-item-image'
 import { AppLocSticker } from './app-loc-sticker'
 
 const maxStaggerIndex = 10
@@ -15,6 +16,7 @@ type Props = Readonly<{
   display: Display
   index?: number
   isLoading?: boolean
+  isSquare?: boolean
   item: Item
 }>
 
@@ -27,13 +29,19 @@ function renderDetails(item: Item) {
   )
 }
 
-function AppItemListEntryComponent({ className, display, index = 0, item, isLoading = false }: Props) {
+function renderCardImage(item: Item, isSquare: boolean) {
+  const imageClass = isSquare ? 'min-h-0 w-full flex-1 object-contain' : 'mx-auto h-auto max-h-96 w-auto max-w-full'
+  return <AppItemImage alt={item.name} height={300} width={400} className={imageClass} data-testid="item-card-entry-image" loading="lazy" src={itemToImageUrl(item)} />
+}
+
+function AppItemListEntryComponent({ className, display, index = 0, item, isLoading = false, isSquare = false }: Props) {
   const goToDetails = useCallback(() => navigate(`/item/details/${item.$id}`), [item.$id])
   const staggerDelay = `${Math.min(index, maxStaggerIndex) * staggerStepMs}ms`
 
   if (display === 'card')
     return (
       <a
+        data-testid="app-item-list-entry-card"
         className={cn(`block animate-fade-up break-inside-avoid pt-1 pr-2 transition`, isLoading && 'opacity-60', className)}
         style={{ animationDelay: staggerDelay }}
         href={`/item/details/${item.$id}`}
@@ -42,11 +50,11 @@ function AppItemListEntryComponent({ className, display, index = 0, item, isLoad
           goToDetails()
         }}
       >
-        <AppCard name="item-card" hover>
-          <img alt={item.name} height={300} width={400} className="mx-auto h-auto max-h-96 w-auto max-w-full" data-testid="item-card-entry-image" loading="lazy" src={itemToImageUrl(item)} />
+        <AppCard name="item-card" hover className={cn(isSquare && 'aspect-square')}>
+          {renderCardImage(item, isSquare)}
           <div className="grid gap-2">
             {renderDetails(item)}
-            <AppLocSticker className="absolute -top-1 -right-2" box={item.box} drawer={item.drawer} rotate={3.5} />
+            <AppLocSticker className="absolute! -top-1 -right-2" box={item.box} drawer={item.drawer} rotate={3.5} />
           </div>
         </AppCard>
       </a>
@@ -54,6 +62,7 @@ function AppItemListEntryComponent({ className, display, index = 0, item, isLoad
 
   return (
     <a
+      data-testid="app-item-list-entry-list"
       className={cn(`flex animate-fade-up items-center gap-4`, isLoading && 'opacity-60', className)}
       href={`/item/details/${item.$id}`}
       onClick={event => {
@@ -63,9 +72,9 @@ function AppItemListEntryComponent({ className, display, index = 0, item, isLoad
       style={{ animationDelay: staggerDelay }}
     >
       <AppCard name="item-list" hover className="w-full items-center md:flex-row">
-        <img alt={item.name} height={300} width={400} className="object-contain p-2 md:max-h-36 md:w-36" data-testid="item-list-entry-image" loading="lazy" src={itemToImageUrl(item)} />
+        <AppItemImage alt={item.name} height={300} width={400} className="object-contain p-2 md:max-h-36 md:w-36" data-testid="item-list-entry-image" loading="lazy" src={itemToImageUrl(item)} />
         <div className="mr-auto grid gap-2">{renderDetails(item)}</div>
-        <AppLocSticker className="absolute -top-2 -right-2 md:relative md:top-auto md:right-4" box={item.box} drawer={item.drawer} />
+        <AppLocSticker className="absolute! -top-2 -right-2 md:relative! md:top-auto md:right-4" box={item.box} drawer={item.drawer} />
       </AppCard>
     </a>
   )
