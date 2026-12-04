@@ -6,9 +6,18 @@ import { AppPageCard } from '../components/app-page-card'
 import { syncSettingsToDb } from '../db/db-init'
 import { downloadItems } from '../utils/database.utils'
 import { logger } from '../utils/logger.utils'
+import { navigate } from '../utils/navigation.utils'
 import { settingsForm } from '../utils/settings.utils'
 import { state } from '../utils/state.utils'
 import { settingsSchema, type SettingsFormData } from './page-settings.schemas'
+
+function reloadPage() {
+  globalThis.location.reload()
+}
+
+function openKitchenSink() {
+  navigate('/kitchen-sink')
+}
 
 export function PageSettings() {
   const onSubmit = useCallback(async (form: typeof settingsForm) => {
@@ -40,11 +49,15 @@ export function PageSettings() {
         <p className="mb-2">Stuff-Finder needs your Appwrite credentials to access your data, they are only stored in your browser.</p>
         <div className="mb-2 flex gap-2 font-mono text-sm opacity-50">
           <span>App version</span>
-          <span id="unique-mark" />
+          <span data-testid="settings-version" id="unique-mark" />
         </div>
         <AppForm initialForm={settingsForm} onSubmit={onSubmit} />
       </div>
-      <AppButton name="download" label="Download items" onClick={downloadItems} />
+      <div className="flex flex-wrap gap-2">
+        <AppButton name="download" label="Download items" onClick={downloadItems} />
+        <AppButton name="reload" label="Reload page" onClick={reloadPage} />
+        <AppButton name="kitchen-sink" label="Kitchen sink" onClick={openKitchenSink} />
+      </div>
     </AppPageCard>
   )
 }

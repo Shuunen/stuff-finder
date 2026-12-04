@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { off, on } from 'shuutils'
 import { navigateToSearch } from '../pages/page-search.const'
 import { logger } from '../utils/logger.utils'
@@ -43,6 +43,7 @@ export function AppQuickSearch({ placeholder = 'label maker, AAA batteries…' }
   const searchReference = useRef<HTMLInputElement>(null)
   const [isUsable, setIsUsable] = useState(state.status !== 'settings-required')
   const { pathname: path } = useLocation()
+  const navigate = useNavigate()
 
   watchState('status', () => {
     setIsUsable(state.status !== 'settings-required')
@@ -54,5 +55,5 @@ export function AppQuickSearch({ placeholder = 'label maker, AAA batteries…' }
     startSpeechSearch()
   }
 
-  return <AppFloatingDock isUsable={isUsable} onSpeech={onSpeech} placeholder={placeholder} searchRef={searchReference} />
+  return <AppFloatingDock isUsable={isUsable} onScan={() => navigate('/scan')} onSpeech={onSpeech} placeholder={placeholder} searchRef={searchReference} />
 }
