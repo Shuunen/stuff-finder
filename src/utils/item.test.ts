@@ -3,7 +3,24 @@ import { alignForSnap, clone, nbMsInMinute, Result, sleep } from 'shuutils'
 import { databaseMock } from './database.mock'
 import { removeAppWriteFields } from './database.utils'
 import { mockFetch } from './fetch.mock'
-import { addItem, areItemsEquivalent, boxStringToBox, deleteItem, drawerStringToDrawer, formToItem, getItems, isDataOlderThan, itemBoxToRoom, itemForm, itemToForm, itemToLocation, statusStringToStatus, updateItem } from './item.utils'
+import {
+  addItem,
+  areItemsEquivalent,
+  boxStringToBox,
+  deleteItem,
+  drawerStringToDrawer,
+  formToItem,
+  getItems,
+  getRecentItems,
+  getUpdatedItems,
+  isDataOlderThan,
+  itemBoxToRoom,
+  itemForm,
+  itemToForm,
+  itemToLocation,
+  statusStringToStatus,
+  updateItem,
+} from './item.utils'
 import { logger } from './logger.utils'
 import { mockItem, mockState } from './mock.utils'
 
@@ -369,5 +386,27 @@ describe('item.utils', () => {
     expect(error).toMatchInlineSnapshot(`"offline and no cached items available"`)
     expect(databaseMock.listRows).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
+  })
+})
+
+describe('getRecentItems', () => {
+  it('returns the newest items first and respects the count', () => {
+    const items = ['2025-01-01', '2025-03-01', '2025-02-01'].map(date => ({ ...mockItem(), $createdAt: date }))
+    expect(getRecentItems(items, 2).map(item => item.$createdAt)).toStrictEqual(['2025-03-01', '2025-02-01'])
+  })
+})
+
+describe('getUpdatedItems', () => {
+  it('returns the latest updated items first and ignores never updated ones', () => {
+    const created = '2025-01-01'
+    const items = [created, '2025-02-01', '2025-03-01', '2025-04-01'].map((date, index) => ({ ...mockItem({ $id: `id-${index}` }), $createdAt: created, $updatedAt: date }))
+    expect(getUpdatedItems(items, 2).map(item => item.$id)).toStrictEqual(['id-3', 'id-2'])
+  })
+
+  it('leaves out the excluded items and still fills the count', () => {
+    const created = '2025-01-01'
+    const items = ['2025-02-01', '2025-03-01', '2025-04-01'].map((date, index) => ({ ...mockItem({ $id: `id-${index}` }), $createdAt: created, $updatedAt: date }))
+    const excluded = items.slice(2)
+    expect(getUpdatedItems(items, 2, excluded).map(item => item.$id)).toStrictEqual(['id-1', 'id-0'])
   })
 })

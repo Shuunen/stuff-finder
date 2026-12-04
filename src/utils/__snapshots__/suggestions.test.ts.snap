@@ -4,6 +4,7 @@ exports[`addSuggestionsFromAliEx > A with working get fetches and stores suggest
 {
   "$createdAt": [],
   "$id": [],
+  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [],
@@ -32,6 +33,7 @@ exports[`addSuggestionsFromAngbo > A with working get fetches and stores suggest
 {
   "$createdAt": [],
   "$id": [],
+  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [],
@@ -60,6 +62,7 @@ exports[`addSuggestionsFromCampo > B with working get fetches and stores suggest
 {
   "$createdAt": [],
   "$id": [],
+  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [
@@ -90,6 +93,7 @@ exports[`addSuggestionsFromDeyes > A with working get fetches and stores suggest
 {
   "$createdAt": [],
   "$id": [],
+  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [

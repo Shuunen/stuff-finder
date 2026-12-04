@@ -21,6 +21,7 @@ const itemRequiredStringSchema = pipe(string(), nonEmpty())
 export const itemSchema = object({
   $createdAt: pipe(string(), nonEmpty()),
   $id: pipe(string(), nonEmpty(), maxLength(uuidMaxLength)),
+  $updatedAt: fallback(string(), ''),
   barcode: fallback(string(), ''),
   box: fallback(picklist(['', ...itemBoxes]), ''),
   brand: fallback(string(), ''),

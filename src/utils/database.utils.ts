@@ -211,6 +211,7 @@ export function removeAppWriteFields(item: Record<string, unknown>) {
   const clone = structuredClone(item)
   delete clone.$id
   delete clone.$createdAt
+  delete clone.$updatedAt
   return clone
 }
 

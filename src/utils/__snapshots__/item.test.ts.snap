@@ -6,6 +6,7 @@ Ok {
   "value": {
     "$createdAt": "2020-03-01T00:00:00.000Z",
     "$id": "reference-b",
+    "$updatedAt": "2021-08-01T00:00:00.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "brand B",
@@ -28,6 +29,7 @@ exports[`item.utils > formToItem A default itemForm 1`] = `
 "{
   "$createdAt": "xxxx-xx-xxTxx:xx:xx.xxxZ",
   "$id": "",
+  "$updatedAt": "",
   "barcode": "",
   "box": "",
   "brand": "",
@@ -46,6 +48,7 @@ exports[`item.utils > formToItem B itemForm with some values 1`] = `
 "{
   "$createdAt": "xxxx-xx-xxTxx:xx:xx.xxxZ",
   "$id": "",
+  "$updatedAt": "",
   "barcode": "",
   "box": "",
   "brand": "",
@@ -782,6 +785,7 @@ Ok {
   "value": {
     "$createdAt": "2020-03-01T00:00:00.000Z",
     "$id": "1",
+    "$updatedAt": "2021-08-01T00:00:00.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "brand B",

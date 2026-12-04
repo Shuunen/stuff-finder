@@ -26,6 +26,7 @@ exports[`page-metrics.utils > getToGiveItemsCount B should count items with to-g
   {
     "$createdAt": "2025-07-16T13:42:26.000Z",
     "$id": "1",
+    "$updatedAt": "2025-07-16T13:42:26.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "brand B",
@@ -44,6 +45,7 @@ exports[`page-metrics.utils > getToGiveItemsCount B should count items with to-g
   {
     "$createdAt": "2025-07-16T13:42:26.000Z",
     "$id": "2",
+    "$updatedAt": "2025-07-16T13:42:26.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "brand B",
@@ -67,6 +69,7 @@ exports[`page-metrics.utils > getTopValueItems A should return top valued items 
   {
     "$createdAt": "2025-07-16T13:42:26.000Z",
     "$id": "1",
+    "$updatedAt": "2025-07-16T13:42:26.000Z",
     "barcode": "barcode B",
     "box": "A (apple)",
     "brand": "Apple",
@@ -85,6 +88,7 @@ exports[`page-metrics.utils > getTopValueItems A should return top valued items 
   {
     "$createdAt": "2025-07-16T13:42:26.000Z",
     "$id": "2",
+    "$updatedAt": "2025-07-16T13:42:26.000Z",
     "barcode": "barcode B",
     "box": "B (usb & audio)",
     "brand": "Sony",
@@ -103,6 +107,7 @@ exports[`page-metrics.utils > getTopValueItems A should return top valued items 
   {
     "$createdAt": "2025-07-16T13:42:26.000Z",
     "$id": "5",
+    "$updatedAt": "2025-07-16T13:42:26.000Z",
     "barcode": "barcode B",
     "box": "C (couteau)",
     "brand": "Generic",
