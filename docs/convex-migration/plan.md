@@ -20,7 +20,7 @@ Existing data is backed up in `backup/` at the repo root (git-ignored, deleted o
 - Credentials `{ bucketId, collectionId, databaseId, wrap }` live in `state.credentials`, persisted in Dexie `meta`. `wrap` is the WrapAPI key used by `suggestions.utils.ts:42`, not an Appwrite id.
 - Offline-first: Dexie caches `items`, `itemsTimestamp`, `credentials`, `display`, `theme`; `vite.config.ts` has a workbox cache `appwrite-images` for `cloud.appwrite.io/v1/storage`.
 - Other Appwrite touchpoints: `e2e/app.test.ts`, `database.mock.ts`, `database.test.ts` (+ snapshot), `settings.test.ts`, `page-settings.test.ts`, `forms.test.ts`, `state.test.ts`, `item.utils.ts`, `suggestions.utils.ts`, `mock.utils.ts`, `page-item-add-edit.tsx`, `page-metrics*`, `constants.ts`, `README.md`, `package.json`.
-- Backup analysis: 874 of 936 photo refs match a file by exact slug, 13 more differ only by extension, 49 have no exact match (many are 36-char truncated ids, so a prefix match is needed; what remains is reported, never dropped silently).
+- Backup analysis: all 936 photo refs (935 unique) are Appwrite file `$id`s present in `files.json`, and each of these files is in `pictures/`. No ref is an external URL. 6 downloaded files are not referenced by any item and are not imported.
 
 ## Decisions
 
@@ -34,7 +34,7 @@ Existing data is backed up in `backup/` at the repo root (git-ignored, deleted o
 | D6  | Cutover          | Hard cut in one PR, no Appwrite code path kept. Rollback = redeploy the previous release; Appwrite data is never modified.                                                                               |
 | D7  | Dexie v2         | The upgrade clears `items` and `itemsTimestamp` and rewrites `credentials` to `{ wrap }`; status becomes `settings-required`.                                                                            |
 | D8  | WrapAPI key      | Kept as an optional second Settings field.                                                                                                                                                               |
-| D9  | Import           | Light script: dry run by default, report, `--map`, resumable state, parity check. Ingest with `npx convex import --append`; duplicates detected through a `legacyId` field and removed by an internal `dedupeByLegacyId` mutation. |
+| D9  | Import           | Light script: dry run by default, report, resumable state, parity check. Ingest with `npx convex import --append`; duplicates detected through a `legacyId` field and removed by an internal `dedupeByLegacyId` mutation. |
 | D10 | Destructive APIs | No wipe mutation at all (public or internal). Clearing the table, if ever needed, is done from the Convex dashboard. `dedupeByLegacyId` is internal (CLI only).                                        |
 | D11 | Deferred work    | Written to `TODOS.md` (see "Out of scope").                                                                                                                                                              |
 | D12 | Uniqueness       | `reference` (required) and `barcode` (when non-empty) are unique, case-insensitive, enforced by the server. `barcode` stays an optional field.                                                           |
@@ -128,20 +128,20 @@ Tests: `convex-test` with what-now's vitest setup, 100% coverage. The implemente
 
 Node native TypeScript, no new dependency, not shipped in the bundle. Uses `.ts` import extensions and no enums.
 
-Flags: `--items <file>`, `--pictures <dir>`, `--url <url>` or env `CONVEX_URL`, `--apply`, `--accept-unresolved`, `--map <file.json>`, `--out <dir>` (default current directory, never the backup folder), `--help`. Exit code 0 on success, 1 on any error, with a message on stderr saying what failed and how to fix it.
+Flags: `--items <file>`, `--files <file>`, `--pictures <dir>`, `--url <url>` or env `CONVEX_URL`, `--apply`, `--out <dir>` (default current directory, never the backup folder), `--help`. Exit code 0 on success, 1 on any error, with a message on stderr saying what failed and how to fix it.
 
-Photo matching, per ref: `--map` entry first (`{ "<photo ref>": "<picture filename>" }`), then exact slug, then extension drift, then 36-char prefix. A prefix matching several files is reported as ambiguous and left unresolved. An `^https?://` ref is kept as an external URL. A file matched by two refs is uploaded once and reused.
+Photo resolution, per ref: look the ref up by `$id` in `files.json`, take its `name`, replace `/` with `_`, and read `pictures/<name>`. A ref missing from `files.json`, or whose file is missing from `pictures/`, is unresolved. An `^https?://` ref is kept as an external URL. A file used by two refs is uploaded once and reused.
 
 Flow:
 
-1. Dry run (default): matches photos, writes `import-report.json` (unresolved and ambiguous refs), prints counts. If items already exist in the deployment, prints the parity check (below).
-2. `--apply`: refuses to run when unresolved or ambiguous refs remain, unless `--accept-unresolved`. Always refuses when references or barcodes collide (case-insensitive) inside the backup or with items already in the deployment, because `npx convex import` bypasses the mutations and their checks; the dry-run report lists the collisions so they are fixed in the backup or through a mapping before the run. Writes `referenceKey` / `barcodeKey` itself. Queries `list` and skips backup items whose slug already exists as a `legacyId`. Uploads photos sequentially with `generateUploadUrl`, recording each `filename -> storageId` in `import-state.json` after each upload so a re-run reuses them. Writes `items.jsonl` (`legacyId` = old `$id`, `createdAt` / `updatedAt` from the backup, `updatedAt` falling back to `createdAt` when empty, `photos` as refs).
+1. Dry run (default): resolves photos, writes `import-report.json` (unresolved refs and collisions), prints counts. If items already exist in the deployment, prints the parity check (below).
+2. `--apply`: refuses to run when an unresolved ref remains (none in the current backup). Also refuses when references or barcodes collide (case-insensitive) inside the backup or with items already in the deployment, because `npx convex import` bypasses the mutations and their checks; the dry-run report lists the collisions so they are fixed in the backup before the run. Writes `referenceKey` / `barcodeKey` itself. Queries `list` and skips backup items whose slug already exists as a `legacyId`. Uploads photos sequentially with `generateUploadUrl`, recording each `filename -> storageId` in `import-state.json` after each upload so a re-run reuses them. Writes `items.jsonl` (`legacyId` = old `$id`, `createdAt` / `updatedAt` from the backup, `updatedAt` falling back to `createdAt` when empty, `photos` as refs).
 3. The user ingests: `npx convex import --table items --append items.jsonl`.
 4. The user re-runs the dry run: parity check prints backup count vs deployment count, backup items missing from the deployment, and `legacyId`s present more than once. Duplicates (only possible if the same `items.jsonl` was ingested twice) are listed with the exact command to remove them: `npx convex run items:dedupeByLegacyId`.
 
 Never prints or writes the deployment URL (deployment name only); test: output and report contain no `https://`. Never deletes anything.
 
-Tests: matcher fixtures built from the real filename patterns, `--map` override, jsonl writer, existing-`legacyId` filter, reference/barcode collision detection, state file reuse, parity and duplicate detection, arg parser.
+Tests: photo resolution (found, `/` in name, missing from `files.json`, missing file, external URL, shared file), jsonl writer, existing-`legacyId` filter, reference/barcode collision detection, state file reuse, parity and duplicate detection, arg parser.
 
 ### 7. PWA / offline
 
@@ -187,7 +187,7 @@ Safety: the implementer never runs `npx convex deploy`, logs in to Convex, runs 
 - [ ] **T1 (P1) convex**: schema, `items.ts` (health, list, create, update, remove), `photos.ts` (generateUploadUrl, removeFiles), photo validation, reference/barcode uniqueness and keys, `getByReference`, `dedupeByLegacyId`, `ConvexError`, convex-test suite. Files: `convex/*`. Verify: coverage 100%, non-vacuous.
 - [ ] **T2 (P1) client**: `convex-client.utils.ts` (timeout fetch), `Item` type rename (`id`, `createdAt`, `updatedAt`, `photos: {ref,url}[]`) across `src/`, mapper, `database.utils.ts` rewrite, upload and orphan cleanup, routes by reference with optional name segment and URL rewrite, `single` moved to navigation state, case-insensitive `checkExisting`, error codes and copy, items UI states. Files: `src/db`, `src/utils`, `src/types`, `src/pages`, `src/components`. Verify: unit tests + `pnpm check`.
 - [ ] **T3 (P1) settings and Dexie**: URL field + optional wrap, normalisation, states and copy, migration banner, Dexie v2 upgrade, `versionchange`. Files: `src/utils/settings.utils.ts`, `src/pages/page-settings*`, `src/db/*`. Verify: unit, e2e, Chrome hover/disabled.
-- [ ] **T4 (P1) import**: matcher, `--map`, jsonl writer, `legacyId` filter, reference/barcode collision gate, state file, gates, parity and duplicates, arg parser, dry run on the real backup. Files: `scripts/*`. Verify: unit tests + dry-run report.
+- [ ] **T4 (P1) import**: photo resolution through `files.json`, jsonl writer, `legacyId` filter, reference/barcode collision gate, state file, gates, parity and duplicates, arg parser, dry run on the real backup. Files: `scripts/*`. Verify: unit tests + dry-run report.
 - [ ] **T5 (P2) tooling and PWA**: deps pinned, vitest/coverage, `lint:types`, workbox cache, CORS check, e2e Convex stubs incl. failures. Files: `package.json`, `vite.config.ts`, `e2e/app.test.ts`. Verify: `pnpm check`, Chrome DevTools storage.
 - [ ] **T6 (P2) docs**: README per section 9. Files: `README.md`. Verify: read-through.
 - [ ] **T7 (P3) TODOS.md**: add the "Out of scope" items. Files: `TODOS.md`. Verify: diff.
@@ -195,7 +195,7 @@ Safety: the implementer never runs `npx convex deploy`, logs in to Convex, runs 
 ## Migration runbook (run by the owner)
 
 1. Deploy the backend: `npx convex deploy`, note the deployment URL.
-2. Dry run: `node scripts/import-backup.ts --items ... --pictures ... --url ...`. Fix unresolved photos with `--map` (or accept them) and fix reference/barcode collisions.
+2. Dry run: `node scripts/import-backup.ts --items backup/2026-12-06_stuff-finder_items.json --files backup/2026-12-06_stuff-finder_files.json --pictures backup/pictures --url ...`. Fix unresolved photos (none expected) and reference/barcode collisions.
 3. `--apply`: uploads photos, writes `items.jsonl`. Safe to re-run after an interruption.
 4. Ingest once: `npx convex import --table items --append items.jsonl`.
 5. Dry run again: parity check. If it lists duplicates, run the command it prints.
