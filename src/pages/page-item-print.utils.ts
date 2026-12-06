@@ -1,15 +1,15 @@
 import { sleep } from 'shuutils'
 import type { Item } from '../types/item.types'
 import { clearElementsForPrint } from '../utils/browser.utils'
+import { findItemByReference } from '../utils/item-path.utils'
 import { updateItem } from '../utils/item.utils'
 import { logger } from '../utils/logger.utils'
-import { state } from '../utils/state.utils'
 
 export const waitDelay = 200
 
-export function findItemById(id: string) {
-  const item = state.items.find(one => one.$id === id)
-  if (item === undefined) throw new Error(`Item with id "${id}" not found ;(`)
+export function findItemOrThrow(reference: string) {
+  const item = findItemByReference(reference)
+  if (item === undefined) throw new Error(`Item with reference "${reference}" not found ;(`)
   return item
 }
 

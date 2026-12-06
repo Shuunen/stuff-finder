@@ -8,25 +8,22 @@ describe('Page Settings', () => {
 
   it('settingsSchemas A should validate valid data', () => {
     const result = safeParse(settingsSchema, {
-      bucketId: 'validbucketid1234567890',
-      collectionId: 'validcollectionid1234567890',
-      databaseId: 'validdatabaseid1234567890',
+      convexUrl: 'https://happy-animal-123.convex.cloud',
+      wrap: '',
     })
     expect(result.success).toBe(true)
   })
 
   it('settingsSchemas B should invalidate invalid data', () => {
     const result = safeParse(settingsSchema, {
-      bucketId: 'invalidbucketid',
-      databaseId: 'invaliddatabaseid',
+      convexUrl: 'https://happy-animal-123.convex.site/',
     })
     expect(result.success).toBe(false)
     invariant(!result.success, 'result should not be successful')
     expect(result.issues.map(issue => issue.message)).toMatchInlineSnapshot(`
       [
-        "Appwrite storage bucket id is invalid",
-        "Invalid key: Expected "collectionId" but received undefined",
-        "Appwrite database id is invalid",
+        "Use your deployment URL, like https://happy-animal-123.convex.cloud",
+        "Invalid key: Expected "wrap" but received undefined",
       ]
     `)
   })

@@ -52,10 +52,10 @@ describe('box utils', () => {
 
   describe('groupItemsByDrawer', () => {
     it('groups items by drawer, sorted, with items outside a drawer last', () => {
-      const itemA = { ...emptyItem, $id: 'a', drawer: 3 }
-      const itemB = { ...emptyItem, $id: 'b', drawer: -1 }
-      const itemC = { ...emptyItem, $id: 'c', drawer: 1 }
-      const itemD = { ...emptyItem, $id: 'd', drawer: 3 }
+      const itemA = { ...emptyItem, drawer: 3, id: 'a' }
+      const itemB = { ...emptyItem, drawer: -1, id: 'b' }
+      const itemC = { ...emptyItem, drawer: 1, id: 'c' }
+      const itemD = { ...emptyItem, drawer: 3, id: 'd' }
       const groups = groupItemsByDrawer([itemA, itemB, itemC, itemD])
       expect(groups.map(group => group.drawer)).toStrictEqual([1, 3, -1])
       expect(groups[1]?.items).toStrictEqual([itemA, itemD])

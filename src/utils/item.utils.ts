@@ -1,27 +1,27 @@
 import { capitalize, clone, isTestEnvironment, nbMsInMinute, objectSum, Result, readableTimeAgo } from 'shuutils'
 import { boxRooms, itemBoxes, itemDrawers, itemStatus } from '../constants'
-import type { Item } from '../types/item.types'
-import { addItemRemotely, deleteItemRemotely, getItemsRemotely, removeAppWriteFields, updateItemRemotely } from './database.utils'
+import type { Item, ItemPhoto } from '../types/item.types'
+import { addItemRemotely, deleteItemRemotely, getItemsRemotely, photoValueToPhoto, updateItemRemotely } from './database.utils'
 import { createCheckboxField, createSelectField, createTextField, type Form } from './forms.utils'
 import { logger } from './logger.utils'
 import { state } from './state.utils'
 import { coolAscii } from './strings.utils'
 
 export const emptyItem = {
-  $createdAt: '',
-  $id: '',
-  $updatedAt: '',
   barcode: '',
   box: '',
   brand: '',
+  createdAt: '',
   details: '',
   drawer: -1,
+  id: '',
   isPrinted: false,
   name: '',
   photos: [],
   price: -1,
   reference: '',
   status: 'bought',
+  updatedAt: '',
 } satisfies Item
 
 export const letterBoxFormat = /^[A-Z] \(/u
@@ -49,7 +49,7 @@ function valuesToOptions(values: ReadonlyArray<string>, addEmpty = false) {
 
 function deleteItemLocally(item: Item, currentState = state) {
   const items = clone(currentState.items)
-  const index = items.findIndex(current => current.$id === item.$id)
+  const index = items.findIndex(current => current.id === item.id)
   if (index === -1) return Result.error('item not found in state')
   items.splice(index, 1)
   currentState.items = items
@@ -58,14 +58,14 @@ function deleteItemLocally(item: Item, currentState = state) {
 
 function updateItemLocally(item: Item, currentState = state) {
   const items = clone(currentState.items)
-  const index = items.findIndex(one => one.$id === item.$id)
+  const index = items.findIndex(one => one.id === item.id)
   if (index === -1) items.push(item) // new item with id
   else items[index] = item // update existing item
   currentState.items = items
 }
 
 export async function addItem(item: Item, currentState = state) {
-  const result = await addItemRemotely(item, currentState)
+  const result = await addItemRemotely(item)
   /* v8 ignore if */
   if (result.ok) updateItemLocally({ ...result.value }, currentState)
   return result
@@ -85,7 +85,7 @@ export async function updateItem(item: Item, currentState = state) {
 }
 
 export async function deleteItem(item: Item, currentState = state) {
-  const remote = await deleteItemRemotely(item, currentState)
+  const remote = await deleteItemRemotely(item)
   /* v8 ignore if */
   if (remote.ok) {
     const local = deleteItemLocally(item, currentState)
@@ -150,21 +150,19 @@ export function boxStringToBox(box: string) {
   return box as Item['box']
 }
 
-export function formToItem(form: typeof itemForm) {
+export function formToItem(form: typeof itemForm, photos: ItemPhoto[] = []) {
   const { barcode, box, brand, details, drawer, id, isPrinted, name, photo, price, reference, status } = form.fields
   return {
     ...emptyItem,
-    $createdAt: new Date().toISOString(),
-    $id: id.value,
-    $updatedAt: '',
     barcode: barcode.value,
     box: boxStringToBox(box.value),
     brand: brand.value,
     details: details.value,
     drawer: drawerStringToDrawer(drawer.value),
+    id: id.value,
     isPrinted: isPrinted.value,
     name: name.value,
-    photos: photo.value === '' ? [] : [photo.value],
+    photos: photo.value === '' ? [] : [photoValueToPhoto(photo.value, photos)],
     price: price.value === '' ? -1 : Number(price.value),
     reference: reference.value,
     status: statusStringToStatus(status.value),
@@ -174,7 +172,7 @@ export function formToItem(form: typeof itemForm) {
 export function itemToForm(item?: Item) {
   if (item === undefined) return itemForm
   const form = clone(itemForm)
-  form.fields.id.value = item.$id
+  form.fields.id.value = item.id
   form.fields.name.value = item.name
   form.fields.brand.value = item.brand
   form.fields.details.value = item.details
@@ -184,7 +182,7 @@ export function itemToForm(item?: Item) {
   form.fields.box.value = item.box
   /* v8 ignore if */
   if (item.drawer > -1) form.fields.drawer.value = String(item.drawer)
-  form.fields.photo.value = item.photos[0] ?? ''
+  form.fields.photo.value = item.photos[0]?.url ?? ''
   if (item.price > -1) form.fields.price.value = String(item.price)
   form.fields.isPrinted.value = item.isPrinted
   return form
@@ -231,8 +229,18 @@ export function itemToLocation(input: Item, short = false) {
   return formatRoomBoxLocation(boxTrimmed, input.drawer)
 }
 
+/**
+ * Keeps the fields a user can change, without the id, the dates and the photo urls
+ * @param item the item
+ * @returns the editable fields
+ */
+export function itemEditableFields(item: Item) {
+  const { createdAt: _createdAt, id: _id, photos, updatedAt: _updatedAt, ...fields } = item
+  return { ...fields, photos: photos.map(photo => photo.ref) }
+}
+
 export function areItemsEquivalent(itemA: Item, itemB: Item) {
-  return objectSum(removeAppWriteFields(itemA)) === objectSum(removeAppWriteFields(itemB))
+  return objectSum(itemEditableFields(itemA)) === objectSum(itemEditableFields(itemB))
 }
 
 export function isDataOlderThan(milliseconds: number, itemsTimestamp = state.itemsTimestamp) {
@@ -245,6 +253,7 @@ export function isDataOlderThan(milliseconds: number, itemsTimestamp = state.ite
 }
 
 export async function getItems(items = state.items, itemsTimestamp = state.itemsTimestamp) {
+  if (state.credentials.convexUrl === '') return Result.error('the Convex deployment URL is required, set it in Settings')
   if (items.length > 0 && !isDataOlderThan(nbMsInMinute, itemsTimestamp)) return Result.ok(`tasks are fresh (${readableTimeAgo(Date.now() - itemsTimestamp)})`)
   if (!globalThis.navigator.onLine) {
     if (items.length > 0) return Result.ok(`offline — ${items.length} cached items available`)
@@ -264,7 +273,7 @@ export async function getItems(items = state.items, itemsTimestamp = state.items
  * @returns the latest items
  */
 export function getRecentItems(items: Item[], count: number) {
-  return items.toSorted((itemA, itemB) => itemB.$createdAt.localeCompare(itemA.$createdAt)).slice(0, count)
+  return items.toSorted((itemA, itemB) => itemB.createdAt.localeCompare(itemA.createdAt)).slice(0, count)
 }
 
 /**
@@ -275,9 +284,9 @@ export function getRecentItems(items: Item[], count: number) {
  * @returns the latest updated items
  */
 export function getUpdatedItems(items: Item[], count: number, excludedItems: Item[] = []) {
-  const excludedIds = new Set(excludedItems.map(item => item.$id))
+  const excludedIds = new Set(excludedItems.map(item => item.id))
   return items
-    .filter(item => item.$updatedAt > item.$createdAt && !excludedIds.has(item.$id))
-    .toSorted((itemA, itemB) => itemB.$updatedAt.localeCompare(itemA.$updatedAt))
+    .filter(item => item.updatedAt > item.createdAt && !excludedIds.has(item.id))
+    .toSorted((itemA, itemB) => itemB.updatedAt.localeCompare(itemA.updatedAt))
     .slice(0, count)
 }

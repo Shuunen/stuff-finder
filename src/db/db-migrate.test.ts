@@ -29,7 +29,7 @@ describe('db-migrate', () => {
     await migrateFromLocalStorage()
     const stored = await db.items.toArray()
     expect(stored).toHaveLength(1)
-    expect(stored[0]?.$id).toBe(item.$id)
+    expect(stored[0]?.id).toBe(item.id)
     const tsMeta = await db.meta.get('itemsTimestamp')
     expect(tsMeta?.value).toBe(99_999)
   })

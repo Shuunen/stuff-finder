@@ -2,23 +2,23 @@ import { mockItem } from './mock.utils'
 import { itemToPrintData } from './print.utils'
 
 const itemA = mockItem({
-  $id: '1234567',
   barcode: '  barcode',
   brand: 'brand',
   details: 'details',
+  id: '1234567',
   name: 'name',
   reference: 'reference  ',
 })
 
 const itemB = mockItem({
-  $id: '1234567',
   barcode: '  barcode',
   box: '',
   brand: 'brand',
   details: 'details',
   drawer: -1,
+  id: '1234567',
   name: 'name',
-  photos: ['1234567'],
+  photos: [{ ref: '1234567', url: 'https://x.convex.cloud/api/storage/1234567' }],
   reference: '',
 })
 

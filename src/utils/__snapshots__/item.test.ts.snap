@@ -1,67 +1,45 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`item.utils > addItem A should create remotely & push locally 1`] = `
-Ok {
-  "ok": true,
-  "value": {
-    "$createdAt": "2020-03-01T00:00:00.000Z",
-    "$id": "reference-b",
-    "$updatedAt": "2021-08-01T00:00:00.000Z",
-    "barcode": "barcode B",
-    "box": "B (usb & audio)",
-    "brand": "brand B",
-    "details": "details B",
-    "drawer": 2,
-    "isPrinted": false,
-    "name": "name B",
-    "photos": [
-      "some-uuid",
-      "https://some.url/to/image.jpg",
-    ],
-    "price": 42,
-    "reference": "reference B",
-    "status": "bought",
-  },
-}
-`;
-
 exports[`item.utils > formToItem A default itemForm 1`] = `
 "{
-  "$createdAt": "xxxx-xx-xxTxx:xx:xx.xxxZ",
-  "$id": "",
-  "$updatedAt": "",
   "barcode": "",
   "box": "",
   "brand": "",
+  "createdAt": "",
   "details": "",
   "drawer": -1,
+  "id": "",
   "isPrinted": false,
   "name": "",
   "photos": [],
   "price": -1,
   "reference": "",
-  "status": "bought"
+  "status": "bought",
+  "updatedAt": ""
 }"
 `;
 
 exports[`item.utils > formToItem B itemForm with some values 1`] = `
 "{
-  "$createdAt": "xxxx-xx-xxTxx:xx:xx.xxxZ",
-  "$id": "",
-  "$updatedAt": "",
   "barcode": "",
   "box": "",
   "brand": "",
+  "createdAt": "",
   "details": "",
   "drawer": -1,
+  "id": "",
   "isPrinted": false,
   "name": "",
   "photos": [
-    "https://photos.org/200/200"
+    {
+      "ref": "https://photos.org/200/200",
+      "url": "https://photos.org/200/200"
+    }
   ],
   "price": 42,
   "reference": "",
-  "status": "bought"
+  "status": "bought",
+  "updatedAt": ""
 }"
 `;
 
@@ -358,7 +336,7 @@ exports[`item.utils > itemToForm A mocked item 1`] = `
       "regex": /\\^\\.\\+\\$/u,
       "type": "text",
       "unit": "",
-      "value": "some-uuid",
+      "value": "https://happy-animal-123.convex.cloud/api/storage/some-storage-id",
     },
     "price": {
       "columns": 2,
@@ -776,30 +754,5 @@ exports[`item.utils > itemToForm C no item 1`] = `
   },
   "isTouched": false,
   "isValid": false,
-}
-`;
-
-exports[`item.utils > updateItem A should update remotely & update locally 1`] = `
-Ok {
-  "ok": true,
-  "value": {
-    "$createdAt": "2020-03-01T00:00:00.000Z",
-    "$id": "1",
-    "$updatedAt": "2021-08-01T00:00:00.000Z",
-    "barcode": "barcode B",
-    "box": "B (usb & audio)",
-    "brand": "brand B",
-    "details": "details B",
-    "drawer": 2,
-    "isPrinted": false,
-    "name": "name B",
-    "photos": [
-      "some-uuid",
-      "https://some.url/to/image.jpg",
-    ],
-    "price": 42,
-    "reference": "reference B",
-    "status": "bought",
-  },
 }
 `;

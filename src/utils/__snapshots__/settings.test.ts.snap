@@ -2,40 +2,28 @@
 
 exports[`settingsForm > validateForm A default settingsForm is not changed & not valid 1`] = `
 {
-  "errorMessage": "AppWrite database id is required",
+  "errorMessage": "Convex deployment URL is required",
   "fields": {
-    "bucketId": {
+    "convexUrl": {
       "columns": 1,
       "isRequired": true,
       "isValid": false,
       "isVisible": true,
-      "label": "AppWrite storage bucket id",
-      "link": "https://appwrite.io/",
-      "regex": /\\^\\[\\\\w-\\]\\{20,100\\}\\$/u,
+      "label": "Convex deployment URL",
+      "link": "https://docs.convex.dev/production/hosting/",
+      "regex": /\\^https:\\\\/\\\\/\\[a-z0-9-\\]\\+\\\\\\.convex\\\\\\.cloud\\$/u,
       "type": "text",
       "unit": "",
       "value": "",
     },
-    "collectionId": {
+    "wrap": {
       "columns": 1,
-      "isRequired": true,
-      "isValid": false,
+      "isRequired": false,
+      "isValid": true,
       "isVisible": true,
-      "label": "AppWrite collection id",
+      "label": "WrapAPI key (optional, enables barcode suggestions)",
       "link": "",
-      "regex": /\\^\\[\\\\w-\\]\\{20,100\\}\\$/u,
-      "type": "text",
-      "unit": "",
-      "value": "",
-    },
-    "databaseId": {
-      "columns": 1,
-      "isRequired": true,
-      "isValid": false,
-      "isVisible": true,
-      "label": "AppWrite database id",
-      "link": "",
-      "regex": /\\^\\[\\\\w-\\]\\{20,100\\}\\$/u,
+      "regex": /\\^\\\\w\\*\\$/u,
       "type": "text",
       "unit": "",
       "value": "",

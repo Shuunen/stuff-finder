@@ -5,9 +5,7 @@ describe('state', () => {
     expect(state).toMatchInlineSnapshot(`
       {
         "credentials": {
-          "bucketId": "",
-          "collectionId": "",
-          "databaseId": "",
+          "convexUrl": "",
           "wrap": "",
         },
         "display": "card",

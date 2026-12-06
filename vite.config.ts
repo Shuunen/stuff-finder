@@ -34,11 +34,11 @@ export default defineConfig({
           {
             handler: 'CacheFirst',
             options: {
-              cacheName: 'appwrite-images',
+              cacheName: 'convex-images',
               cacheableResponse: { statuses: [0, httpStatusOk] },
               expiration: { maxAgeSeconds: imagesCacheMaxAgeSeconds, maxEntries: imagesCacheMaxEntries },
             },
-            urlPattern: /cloud\.appwrite\.io\/v1\/storage/u,
+            urlPattern: /\.convex\.cloud\/api\/storage\//u,
           },
           {
             handler: 'NetworkFirst',

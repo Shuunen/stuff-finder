@@ -2,14 +2,13 @@
 
 exports[`addSuggestionsFromAliEx > A with working get fetches and stores suggestions 1`] = `
 {
-  "$createdAt": [],
-  "$id": [],
-  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [],
+  "createdAt": [],
   "details": [],
   "drawer": [],
+  "id": [],
   "isPrinted": [],
   "name": [
     "title A",
@@ -26,19 +25,19 @@ exports[`addSuggestionsFromAliEx > A with working get fetches and stores suggest
   "status": [
     "bought",
   ],
+  "updatedAt": [],
 }
 `;
 
 exports[`addSuggestionsFromAngbo > A with working get fetches and stores suggestions 1`] = `
 {
-  "$createdAt": [],
-  "$id": [],
-  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [],
+  "createdAt": [],
   "details": [],
   "drawer": [],
+  "id": [],
   "isPrinted": [],
   "name": [
     "title A",
@@ -55,21 +54,21 @@ exports[`addSuggestionsFromAngbo > A with working get fetches and stores suggest
   "status": [
     "bought",
   ],
+  "updatedAt": [],
 }
 `;
 
 exports[`addSuggestionsFromCampo > B with working get fetches and stores suggestions 1`] = `
 {
-  "$createdAt": [],
-  "$id": [],
-  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [
     "brand B",
   ],
+  "createdAt": [],
   "details": [],
   "drawer": [],
+  "id": [],
   "isPrinted": [],
   "name": [
     undefined,
@@ -86,23 +85,23 @@ exports[`addSuggestionsFromCampo > B with working get fetches and stores suggest
   "status": [
     "bought",
   ],
+  "updatedAt": [],
 }
 `;
 
 exports[`addSuggestionsFromDeyes > A with working get fetches and stores suggestions 1`] = `
 {
-  "$createdAt": [],
-  "$id": [],
-  "$updatedAt": [],
   "barcode": [],
   "box": [],
   "brand": [
     "brand A",
   ],
+  "createdAt": [],
   "details": [
     "",
   ],
   "drawer": [],
+  "id": [],
   "isPrinted": [],
   "name": [
     "name A",
@@ -121,5 +120,6 @@ exports[`addSuggestionsFromDeyes > A with working get fetches and stores suggest
   "status": [
     "bought",
   ],
+  "updatedAt": [],
 }
 `;

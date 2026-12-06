@@ -15,13 +15,13 @@ import { type PrintSize, printSizes } from '../types/print.types'
 import { itemToImageUrl } from '../utils/database.utils'
 import { logger } from '../utils/logger.utils'
 import { itemToPrintData } from '../utils/print.utils'
-import { findItemById, handlePrintAction, waitDelay } from './page-item-print.utils'
+import { findItemOrThrow, handlePrintAction, waitDelay } from './page-item-print.utils'
 
 // oxlint-disable-next-line max-lines-per-function
 export function PageItemPrint() {
-  const { id } = useParams<{ id: string }>()
-  if (typeof id !== 'string') throw new TypeError('An id in the url is required')
-  const item = findItemById(id)
+  const { reference } = useParams<{ reference: string }>()
+  if (typeof reference !== 'string') throw new TypeError('A reference in the url is required')
+  const item = findItemOrThrow(reference)
   const { value } = itemToPrintData(item)
   const [size, setSize] = useState<PrintSize>('40x20')
   const [isPrintMode, setIsPrintMode] = useState<boolean>(false)

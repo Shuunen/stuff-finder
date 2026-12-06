@@ -1,62 +1,93 @@
-import { Client, type Models, Query, Storage, TablesDB } from 'appwrite'
-import { dateIso10, storage as lsStorage, nbDaysInMonth, nbHueMax, nbPercentMax, nbSpacesIndent, Result, sleep, slugify, toastSuccess } from 'shuutils'
+import type { FunctionReturnType } from 'convex/server'
+import { ConvexError } from 'convex/values'
+import { isNil } from 'es-toolkit'
+import { dateIso10, nbSpacesIndent, Result, toastSuccess } from 'shuutils'
 import { safeParse } from 'valibot'
-import { defaultImage, uuidMaxLength } from '../constants'
-import type { Item, ItemModel } from '../types/item.types'
+import { api } from '../../convex/_generated/api'
+import type { Id } from '../../convex/_generated/dataModel'
+import { defaultImage } from '../constants'
+import { getConvexClient } from '../db/convex-client.utils'
+import type { Item, ItemPhoto } from '../types/item.types'
 import { fetchImageBlob } from './browser.utils'
 import { logger } from './logger.utils'
-import { itemModelSchema, itemSchema, itemsSchema } from './parsers.utils'
+import { itemSchema } from './parsers.utils'
 import { state } from './state.utils'
 import { normalizePhotoUrl } from './url.utils'
 
+type ItemDoc = FunctionReturnType<typeof api.items.list>[number]
+
+const externalUrlRegex = /^https?:\/\//u
+
+const toUploadRegex = /^(?:https?:\/\/|data:)/u
+
+export const errorCopy = {
+  BARCODE_EXISTS: 'Another item already uses this barcode',
+  INVALID_ITEM: 'Some fields of this item are invalid',
+  ITEM_NOT_FOUND: 'This item no longer exists, it may have been deleted',
+  LIST_FAILED: 'Could not load items, check your connection or Settings',
+  REFERENCE_EXISTS: 'Another item already uses this reference',
+} as const
+
+export function isExternalUrl(ref: string) {
+  return externalUrlRegex.test(ref)
+}
+
 /**
- * Like Result.trySafe but also catches synchronous throws, which appwrite does on invalid params before returning a promise
- * @param run the function calling appwrite
- * @returns a Result promise
+ * Turns an error into a message that never contains the deployment url
+ * @param error the error to describe
+ * @param url the deployment url to hide
+ * @returns the message
  */
-async function trySafeAsync<Value>(run: () => Promise<Value>) {
-  try {
-    return Result.ok(await run())
-  } catch (error) {
-    return Result.error(error)
+export function describeError(error: unknown, url = state.credentials.convexUrl) {
+  const message = error instanceof Error ? error.message : String(error)
+  return url === '' ? message : message.replaceAll(url, '<deployment>')
+}
+
+/**
+ * Gives the user copy of a failed Convex call
+ * @param error the error thrown by the Convex client
+ * @returns the message to show
+ */
+export function convexErrorMessage(error: unknown) {
+  if (!(error instanceof ConvexError)) return describeError(error)
+  const { code, reason } = error.data as { code?: string; reason?: string }
+  if (code === 'INVALID_ITEM' && reason !== undefined) return `${errorCopy.INVALID_ITEM}: ${reason}`
+  if (code !== undefined && code in errorCopy) return errorCopy[code as keyof typeof errorCopy]
+  return describeError(error)
+}
+
+/**
+ * Gives the photo matching a form photo value, an existing photo keeps its storage ref
+ * @param value the photo field value, an url
+ * @param photos the photos of the item before the edit
+ * @returns the photo, its ref is the url itself when it is a new photo to upload
+ */
+export function photoValueToPhoto(value: string, photos: ItemPhoto[] = []): ItemPhoto {
+  return photos.find(photo => photo.url === value || photo.ref === value) ?? { ref: value, url: value }
+}
+
+/**
+ * Gives the url to display for a photo form value
+ * @param value an external url, a data url, a Convex file url or an empty string
+ * @returns the url to display
+ */
+export function photoValueToImageUrl(value: string) {
+  if (value === '') return defaultImage
+  if (isExternalUrl(value)) return normalizePhotoUrl(value)
+  return value
+}
+
+export function itemPhotoToImageUrl(photo?: ItemPhoto) {
+  if (photo === undefined) return defaultImage
+  if (photo.url === '') {
+    logger.warn('photo has no url, showing the default image', { ref: photo.ref })
+    return defaultImage
   }
-}
-
-const client = new Client()
-const tablesDb = new TablesDB(client)
-const storage = new Storage(client)
-const projectId = 'stuff-finder'
-client.setProject(projectId)
-
-export function itemIdToImageUrl(id: Item['$id']) {
-  return `https://cloud.appwrite.io/v1/storage/buckets/${state.credentials.bucketId}/files/${id}/view?project=${projectId}&mode=admin`
-}
-
-const appWritePhotoIdRegex = /cloud\.appwrite\.io\/v1\/storage\/buckets\/\w+\/files\/(?<id>[^/]+)\/view/u
-
-export function getAppWriteIdFromUrl(url: string) {
-  const { id } = appWritePhotoIdRegex.exec(url)?.groups ?? {}
-  return id
-}
-
-const urlRegex = /https?:\/\/\S+|^data:image\//u
-
-function isUrl(text: string) {
-  return urlRegex.test(text)
-}
-
-export function itemPhotoToImageUrl(photo?: string) {
-  logger.debug('itemPhotoToImageUrl', { photo })
-  if (photo === undefined || photo === '') return defaultImage
-  if (!isUrl(photo)) return itemIdToImageUrl(photo)
-  const id = getAppWriteIdFromUrl(photo)
-  if (id === undefined) return normalizePhotoUrl(photo) // external url
-  return itemIdToImageUrl(id) // bucket url
+  return photoValueToImageUrl(photo.url)
 }
 
 export function itemToImageUrl(item?: Item) {
-  const photo = item?.photos[0]
-  return itemPhotoToImageUrl(photo)
+  return itemPhotoToImageUrl(item?.photos[0])
 }
 
 export function fileTypeToExtension(type: string) {
@@ -67,45 +98,44 @@ export function fileTypeToExtension(type: string) {
   return Result.error(`un-wanted file type : ${type}`)
 }
 
-export async function deleteImageRemotely(id: string) {
-  const result = await trySafeAsync(() => storage.deleteFile({ bucketId: state.credentials.bucketId, fileId: id }))
-  if (result.ok) logger.success(`image "${id}" deleted successfully`)
-  else logger.error(`image "${id}" deletion failed`, result.error)
-  return result
-}
-// an external url can be kept as is, a pasted data url cannot (too big to store in the item)
-function uploadFallback(url: string) {
-  if (url.startsWith('data:')) return Result.error('failed to upload pasted image')
-  return Result.ok(url)
+/**
+ * Maps a Convex item to the app item
+ * @param doc the item returned by the backend
+ * @returns the app item, or an error when the backend data is not valid
+ */
+export function docToItem(doc: ItemDoc) {
+  // the schema keeps only the app fields, so _id, _creationTime and legacyId are left out
+  const parsed = safeParse(itemSchema, { ...doc, id: doc._id })
+  if (!parsed.success) return Result.error(`item "${doc.reference}" is invalid : ${parsed.issues.map(issue => issue.message).join(', ')}`)
+  return Result.ok(parsed.output satisfies Item)
 }
 
-export async function uploadImage(fileName: string, url: string) {
-  const download = await fetchImageBlob(url, type => fileTypeToExtension(type).ok)
-  if (!download.ok) return uploadFallback(url)
-  const blob = download.value
-  const extension = fileTypeToExtension(blob.type)
-  if (!extension.ok) return uploadFallback(url)
-  const hasExtension = fileName.includes('.')
-  const finalFileName = hasExtension ? fileName : `${fileName}.${extension.value}`
-  const file = new File([blob], finalFileName, { type: blob.type })
-  const id = slugify(finalFileName.replaceAll(/[_.]/gu, '-')).slice(0, uuidMaxLength)
-  let upload = await trySafeAsync(() => storage.createFile({ bucketId: state.credentials.bucketId, file, fileId: id }))
-  if (!upload.ok) {
-    logger.error('uploadImage failed', upload.error)
-    if (String(upload.error).includes('requested ID already exists')) await deleteImageRemotely(id)
-    upload = await trySafeAsync(() => storage.createFile({ bucketId: state.credentials.bucketId, file, fileId: id })) // retry
+/**
+ * Maps an app item to the fields the backend stores, empty optional values are left out
+ * @param item the app item
+ * @returns the fields sent to `create` and `update`
+ */
+export function itemToDoc(item: Item) {
+  return {
+    isPrinted: item.isPrinted,
+    name: item.name,
+    photos: item.photos.map(photo => photo.ref),
+    reference: item.reference,
+    status: item.status,
+    ...(item.barcode === '' ? {} : { barcode: item.barcode }),
+    ...(item.box === '' ? {} : { box: item.box }),
+    ...(item.brand === '' ? {} : { brand: item.brand }),
+    ...(item.details === '' ? {} : { details: item.details }),
+    ...(item.drawer > 0 ? { drawer: item.drawer } : {}),
+    ...(item.price < 0 ? {} : { price: item.price }),
   }
-  if (!upload.ok) return uploadFallback(url)
-  return Result.ok(upload.value.$id)
 }
 
-function downloadFile(file: Blob | MediaSource, fileName?: string) {
+function downloadFile(file: Blob, fileName: string) {
   const url = URL.createObjectURL(file)
   const link = document.createElement('a')
-  /* v8 ignore next */
-  const resolvedFileName = fileName ?? (file instanceof File ? file.name : 'download')
   link.href = url
-  link.download = resolvedFileName
+  link.download = fileName
   document.body.append(link)
   link.click()
   link.remove()
@@ -119,177 +149,150 @@ export function downloadObject(data: Record<string, unknown> | unknown[], fileNa
   toastSuccess('Download started')
 }
 
-export async function downloadUrl(url: string, fileName: string) {
-  const result = await fetch(url)
-  const blob = await result.blob()
-  downloadFile(blob, fileName)
-  toastSuccess('Download started')
-}
-
-export async function listImages(bucketId = state.credentials.bucketId) {
-  const images = [] as Models.File[]
-  let offset = 0
-  let shouldCheckNextPage = true
-  while (shouldCheckNextPage) {
-    const pageOffset = offset
-    // oxlint-disable-next-line no-await-in-loop
-    const result = await trySafeAsync(() => storage.listFiles({ bucketId, queries: [Query.limit(nbPercentMax), Query.offset(pageOffset)] }))
-    if (!result.ok) return result
-    if (result.value.files.length === 0) shouldCheckNextPage = false
-    else {
-      images.push(...result.value.files)
-      offset += nbPercentMax
-    }
-  }
-  return Result.ok(images)
-}
-
-export async function downloadImages(bucketId = state.credentials.bucketId) {
-  const result = await listImages(bucketId)
-  if (!result.ok) return result
-  const downloadedImages = lsStorage.get<string[]>('downloadedImages', [])
-  /* v8 ignore next */
-  for (const file of result.value) {
-    if (downloadedImages.includes(file.$id)) continue
-    downloadedImages.push(file.$id)
-    const url = itemIdToImageUrl(file.$id)
-    // oxlint-disable-next-line no-await-in-loop
-    await downloadUrl(url, file.name)
-    // oxlint-disable-next-line no-await-in-loop
-    await sleep(nbHueMax)
-    lsStorage.set('downloadedImages', downloadedImages)
-  }
-  return Result.ok('images downloaded successfully')
-}
-
 export async function getItemsRemotely() {
-  const items: ItemModel[] = []
-  let offset = 0
-  let shouldCheckNextPage = true
-  while (shouldCheckNextPage) {
-    const pageOffset = offset
-    // oxlint-disable-next-line no-await-in-loop
-    const result = await trySafeAsync(() =>
-      tablesDb.listRows<ItemModel>({
-        databaseId: state.credentials.databaseId,
-        queries: [Query.limit(nbPercentMax), Query.offset(pageOffset)],
-        tableId: state.credentials.collectionId,
-      }),
-    )
-    if (!result.ok) return result
-    if (result.value.rows.length === 0) shouldCheckNextPage = false
-    else {
-      items.push(...result.value.rows)
-      offset += nbPercentMax
+  try {
+    const client = await getConvexClient()
+    const docs = await client.query(api.items.list, {})
+    const items: Item[] = []
+    for (const doc of docs) {
+      const item = docToItem(doc)
+      if (!item.ok) return item
+      items.push(item.value)
     }
+    state.itemsTimestamp = Date.now()
+    return Result.ok(items)
+  } catch (error) {
+    logger.error('getItemsRemotely failed', describeError(error))
+    return Result.error(errorCopy.LIST_FAILED)
   }
-  state.itemsTimestamp = Date.now()
-  const result = safeParse(itemsSchema, items)
-  if (!result.success) {
-    logger.error('getItemsRemotely failed', result.issues)
-    return Result.error('getItemsRemotely failed, see logs for details')
-  }
-  return Result.ok(result.output)
 }
 
 export async function downloadItems() {
   const result = await getItemsRemotely()
-  logger.info('downloadItems', { result })
-  /* v8 ignore next */
   if (!result.ok) return result
-  downloadObject(result.value, `${dateIso10()}_${projectId}_items.json`)
+  // photo urls are bearer urls, they must not end up in files
+  const items = result.value.map(item => ({ ...item, photos: item.photos.map(photo => photo.ref) }))
+  downloadObject(items, `${dateIso10()}_stuff-finder_items.json`)
   return Result.ok('items downloaded successfully')
 }
 
-export function getItemId(item: Item) {
-  const id = slugify(item.reference || item.name).slice(0, uuidMaxLength)
-  if (id.length === 0) return Result.error(`item id is empty in ${JSON.stringify(item)}`)
-  return Result.ok(id)
-}
-
-export function removeAppWriteFields(item: Record<string, unknown>) {
-  const clone = structuredClone(item)
-  delete clone.$id
-  delete clone.$createdAt
-  delete clone.$updatedAt
-  return clone
-}
-
-export async function uploadPhotosIfNeeded(item: Item, oldPhotos: string[] = []) {
-  const data = structuredClone(item)
-  const id = getItemId(data)
-  if (!id.ok) return Result.error(id.error)
-  for (const [index, photo] of data.photos.entries()) {
-    if (!isUrl(photo)) continue
-    let uuid = getAppWriteIdFromUrl(photo)
-    /* v8 ignore if */
-    if (uuid === undefined) {
-      const oldPhoto = oldPhotos[index]
-      const hasOldBucketPhoto = oldPhoto !== undefined && !isUrl(oldPhoto)
-      // generate a text id based on timestamp
-      const suffix = Date.now().toString(nbDaysInMonth)
-      // oxlint-disable-next-line no-await-in-loop
-      const result = await uploadImage(`${id.value}_photo-${index}-${suffix}`, photo)
-      if (!result.ok) return Result.error(`failed to upload photo at index ${index} for item ${item.$id}`)
-      // delete old bucket photo only after successful upload to prevent data loss
-      // oxlint-disable-next-line no-await-in-loop
-      if (hasOldBucketPhoto) await deleteImageRemotely(oldPhoto)
-      // if upload failed, uuid will be the original url, it can be a external url or a bucket url that we failed to upload but still exists
-      uuid = result.value
-    }
-    data.photos[index] = uuid
+/**
+ * Deletes storage files no item uses any more, a failure is logged and never blocks the caller
+ * @param refs the storage ids to delete
+ */
+export async function removeFilesQuietly(refs: string[]) {
+  if (refs.length === 0) return
+  try {
+    const client = await getConvexClient()
+    await client.mutation(api.photos.removeFiles, { ids: refs })
+  } catch (error) {
+    logger.warn('removeFiles failed', describeError(error))
   }
-  return Result.ok(data)
 }
 
-export function itemToAppWriteModel(item: Item) {
-  const data = removeAppWriteFields(item)
-  const result = safeParse(itemModelSchema, data)
-  if (!result.success) return Result.error(result.issues.map(issue => issue.message).join(', '))
-  return Result.ok(result.output)
+/**
+ * Uploads a photo to the Convex file storage
+ * @param blob the photo
+ * @returns the storage id
+ */
+export async function uploadPhoto(blob: Blob) {
+  try {
+    const client = await getConvexClient()
+    const uploadUrl = await client.mutation(api.photos.generateUploadUrl, {})
+    const response = await fetch(uploadUrl, { body: blob, headers: { 'Content-Type': blob.type }, method: 'POST' })
+    if (!response.ok) return Result.error(`upload failed with status ${response.status}`)
+    const { storageId } = (await response.json()) as { storageId: string }
+    return Result.ok(storageId)
+  } catch (error) {
+    return Result.error(describeError(error))
+  }
 }
 
-export async function addItemRemotely(item: Item, currentState = state) {
-  const data = await uploadPhotosIfNeeded(item)
-  if (!data.ok) return Result.error(data.error)
-  const id = getItemId(data.value)
-  /* v8 ignore next */
-  if (!id.ok) return Result.error(id.error)
-  const { collectionId, databaseId } = currentState.credentials
-  const payload = itemToAppWriteModel(data.value)
-  if (!payload.ok) return payload
-  const post = await trySafeAsync(() => tablesDb.createRow<ItemModel>({ data: payload.value, databaseId, rowId: id.value, tableId: collectionId }))
-  if (!post.ok) return post
-  const parse = safeParse(itemSchema, post.value)
-  if (!parse.success) return Result.error(parse.issues.map(issue => issue.message).join(', '))
-  return Result.ok(parse.output)
+type PhotoUpload = { photo: ItemPhoto; uploaded?: string } | { error: string }
+
+/**
+ * Uploads a photo given as a url, an external url that cannot be downloaded is kept as is
+ * @param photo the photo to upload
+ * @returns the photo to save and the new storage id, or an error
+ */
+async function uploadPhotoFromUrl(photo: ItemPhoto): Promise<PhotoUpload> {
+  if (!toUploadRegex.test(photo.ref)) return { photo }
+  const download = await fetchImageBlob(photo.ref, type => fileTypeToExtension(type).ok)
+  const isSupported = download.ok && fileTypeToExtension(download.value.type).ok
+  if (!isSupported) return isExternalUrl(photo.ref) ? { photo } : { error: 'this image cannot be read' }
+  const upload = await uploadPhoto(download.value)
+  if (!upload.ok) return { error: upload.error }
+  return { photo: { ref: upload.value, url: photo.url }, uploaded: upload.value }
 }
 
-export async function deleteItemRemotely(item: Item, currentState = state) {
-  const { collectionId, databaseId } = currentState.credentials
-  const result = await trySafeAsync(() => tablesDb.deleteRow({ databaseId, rowId: item.$id, tableId: collectionId }))
-  /* v8 ignore if */
-  if (result.ok)
-    for (const photo of item.photos) {
-      if (isUrl(photo)) continue
-      // oxlint-disable-next-line no-await-in-loop
-      await deleteImageRemotely(photo)
-    }
-  return result
+/**
+ * Uploads the new photos of an item, all or nothing: on any failure the photos uploaded so far are removed
+ * @param item the item with new photos as urls
+ * @returns the item with storage ids and the new storage ids, or an error
+ */
+export async function uploadPhotos(item: Item) {
+  const results = await Promise.all(item.photos.map(photo => uploadPhotoFromUrl(photo)))
+  const successes = results.flatMap(result => ('photo' in result ? [result] : []))
+  const uploaded = successes.flatMap(success => (success.uploaded === undefined ? [] : [success.uploaded]))
+  const failedIndex = results.findIndex(result => 'error' in result)
+  if (failedIndex !== -1) {
+    logger.error('uploadPhotos failed', results[failedIndex])
+    await removeFilesQuietly(uploaded)
+    return Result.error(`Photo ${failedIndex + 1} of ${results.length} failed to upload, nothing was saved, try again`)
+  }
+  return Result.ok({ item: { ...item, photos: successes.map(success => success.photo) }, uploaded })
+}
+
+async function getItemByReference(reference: string) {
+  try {
+    const client = await getConvexClient()
+    const doc = await client.query(api.items.getByReference, { reference })
+    if (isNil(doc)) return Result.error(errorCopy.ITEM_NOT_FOUND)
+    return docToItem(doc)
+  } catch (error) {
+    return Result.error(convexErrorMessage(error))
+  }
+}
+
+async function writeItem(item: Item, write: (fields: ReturnType<typeof itemToDoc>) => Promise<unknown>) {
+  const prepared = await uploadPhotos(item)
+  if (!prepared.ok) return prepared
+  try {
+    await write(itemToDoc(prepared.value.item))
+  } catch (error) {
+    logger.error('writeItem failed', describeError(error))
+    await removeFilesQuietly(prepared.value.uploaded)
+    return Result.error(convexErrorMessage(error))
+  }
+  return Result.ok(prepared.value.item)
+}
+
+export async function addItemRemotely(item: Item) {
+  const client = await getConvexClient()
+  const written = await writeItem(item, fields => client.mutation(api.items.create, fields))
+  if (!written.ok) return written
+  return getItemByReference(written.value.reference)
 }
 
 export async function updateItemRemotely(item: Item, currentState = state) {
-  const originalItem = currentState.items.find(one => one.$id === item.$id)
-  const oldPhotos = originalItem?.photos ?? []
-  const data = await uploadPhotosIfNeeded(item, oldPhotos)
-  if (!data.ok) return Result.error(data.error)
-  const { collectionId, databaseId } = currentState.credentials
-  if (data.value.$id.length === 0) return Result.error(`item id is empty in ${JSON.stringify(data.value)}`)
-  const payload = itemToAppWriteModel(data.value)
-  if (!payload.ok) return payload
-  const post = await trySafeAsync(() => tablesDb.updateRow<ItemModel>({ data: payload.value, databaseId, rowId: data.value.$id, tableId: collectionId }))
-  if (!post.ok) return post
-  const parse = safeParse(itemSchema, post.value)
-  if (!parse.success) return Result.error(parse.issues.map(issue => issue.message).join(', '))
-  return Result.ok(parse.output)
+  const client = await getConvexClient()
+  const id = item.id as Id<'items'>
+  const written = await writeItem(item, fields => client.mutation(api.items.update, { id, ...fields }))
+  if (!written.ok) return written
+  const oldRefs = currentState.items.find(one => one.id === item.id)?.photos.map(photo => photo.ref) ?? []
+  const newRefs = new Set(written.value.photos.map(photo => photo.ref))
+  // replaced photos are removed only once the update succeeded, so a failed save never loses a photo
+  await removeFilesQuietly(oldRefs.filter(ref => !newRefs.has(ref) && !isExternalUrl(ref)))
+  return getItemByReference(written.value.reference)
+}
+
+export async function deleteItemRemotely(item: Item) {
+  try {
+    const client = await getConvexClient()
+    await client.mutation(api.items.remove, { id: item.id as Id<'items'> })
+    return Result.ok('item deleted')
+  } catch (error) {
+    logger.error('deleteItemRemotely failed', describeError(error))
+    return Result.error(convexErrorMessage(error))
+  }
 }

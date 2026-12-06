@@ -3,6 +3,7 @@ import PrintIcon from '@mui/icons-material/Print'
 import { useMemo } from 'react'
 import type { Item } from '../types/item.types'
 import { itemToImageUrl } from '../utils/database.utils'
+import { itemEditPath, itemPrintPath } from '../utils/item-path.utils'
 import { itemToLocation } from '../utils/item.utils'
 import { navigate } from '../utils/navigation.utils'
 import { AppButton } from './app-button'
@@ -70,8 +71,8 @@ function renderVisual(item: Item) {
 function renderBottomActionButtons(item: Item) {
   return (
     <div className="relative z-30 mt-2 flex animate-fade-up justify-center gap-3 md:mt-4" data-testid="item-detail-actions">
-      <AppButton label="Edit" name="edit" onClick={() => navigate(`/item/edit/${item.$id}`)} startIcon={<EditOutlinedIcon />} />
-      <AppButton color="pastel-6" label="Print label" name="print-label" onClick={() => navigate(`/item/print/${item.$id}`)} endIcon={<PrintIcon />} />
+      <AppButton label="Edit" name="edit" onClick={() => navigate(itemEditPath(item))} startIcon={<EditOutlinedIcon />} />
+      <AppButton color="pastel-6" label="Print label" name="print-label" onClick={() => navigate(itemPrintPath(item))} endIcon={<PrintIcon />} />
     </div>
   )
 }

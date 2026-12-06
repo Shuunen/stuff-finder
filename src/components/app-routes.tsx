@@ -29,9 +29,9 @@ export function AppRoutes() {
       <Routes>
         <Route element={<AsyncPageHome />} path="/" />
         <Route element={<AsyncPageItemAddEdit />} path="/item/add/:id?" />
-        <Route element={<AsyncPageItemAddEdit isEdit />} path="/item/edit/:id" />
-        <Route element={<AsyncPageItemDetails />} path="/item/details/:id/:context?" />
-        <Route element={<AsyncPageItemPrint />} path="/item/print/:id" />
+        <Route element={<AsyncPageItemAddEdit isEdit />} path="/item/edit/:reference" />
+        <Route element={<AsyncPageItemDetails />} path="/item/details/:reference/:name?" />
+        <Route element={<AsyncPageItemPrint />} path="/item/print/:reference" />
         <Route element={<AsyncPageScan />} path="/scan" />
         <Route element={<AsyncPageBox />} path="/box/:box/:drawer?" />
         <Route element={<AsyncPageItems />} path="/items" />

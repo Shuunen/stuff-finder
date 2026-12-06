@@ -1,127 +1,82 @@
-// oxlint-disable max-classes-per-file
-import type { Models } from 'appwrite'
-import { functionReturningVoid, nbDaysInWeek, sleep } from 'shuutils'
-import type { ItemModel } from '../types/item.types'
-import { mockItemModel } from './mock.utils'
+import { type FunctionReference, type FunctionReturnType, getFunctionName } from 'convex/server'
+import type { api } from '../../convex/_generated/api'
 
-export function mockFile(data: Partial<Models.File> = {}): Models.File {
+type ItemDoc = FunctionReturnType<typeof api.items.list>[number]
+
+export function mockItemDoc(data: Partial<ItemDoc> = {}): ItemDoc {
   return {
-    $createdAt: '2020-03-01T00:00:00.000Z',
-    $id: 'some-image-file-uuid-xyz',
-    $permissions: [],
-    $updatedAt: '2021-08-01T00:00:00.000Z',
-    bucketId: 'bucketA',
-    chunksTotal: 1,
-    chunksUploaded: 1,
-    compression: '',
-    encryption: false,
-    folder: '',
-    key: 'fileName-a.jpg',
-    mimeType: 'image/jpeg',
-    name: 'fileName-a.jpg',
-    signature: 'signature-a',
-    sizeActual: 123_456,
-    sizeOriginal: 123_456,
+    _creationTime: 1_752_673_346_000,
+    _id: 'rec234' as ItemDoc['_id'],
+    barcode: 'barcode B',
+    box: 'B (usb & audio)',
+    brand: 'brand B',
+    createdAt: '2025-07-16T13:42:26.000Z',
+    details: 'details B',
+    drawer: 2,
+    isPrinted: false,
+    name: 'name B',
+    photos: [{ ref: 'some-storage-id', url: 'https://happy-animal-123.convex.cloud/api/storage/some-storage-id' }],
+    price: 42,
+    reference: 'reference B',
+    status: 'bought',
+    updatedAt: '2025-07-16T13:42:26.000Z',
     ...data,
-  } satisfies Models.File
-}
-
-const createFile = vi.fn(async ({ bucketId, fileId }: { bucketId: string; file: File; fileId: string }) => {
-  await sleep(nbDaysInWeek)
-  return { $id: fileId, bucketId, isThisMockedDataFromMock: true }
-})
-
-const deleteFile = vi.fn(async ({ bucketId, fileId }: { bucketId: string; fileId: string }) => {
-  await sleep(nbDaysInWeek)
-  return { $id: fileId, bucketId, isThisMockedDataFromMock: true }
-})
-
-const listFiles = vi.fn(async (_params: { bucketId: string; queries?: unknown[] }): Promise<Models.FileList> => {
-  await sleep(nbDaysInWeek)
-  return { files: [], total: 0 } satisfies Models.FileList
-})
-
-const createRow = vi.fn(async ({ data, databaseId, rowId, tableId }: { data: object; databaseId: string; rowId: string; tableId: string }): Promise<Models.Row> => {
-  await sleep(nbDaysInWeek)
-  const item = mockItemModel({ $databaseId: databaseId, $id: rowId, $tableId: tableId, ...data })
-  return item satisfies Models.Row
-})
-
-const deleteRow = vi.fn(async ({ databaseId, rowId, tableId }: { databaseId: string; rowId: string; tableId: string }) => {
-  await sleep(nbDaysInWeek)
-  return { $databaseId: databaseId, $id: rowId, $tableId: tableId, isThisMockedDataFromMock: true }
-})
-
-const listRows = vi.fn(async (_params: { databaseId: string; queries?: unknown[]; tableId: string }): Promise<Models.RowList<ItemModel>> => {
-  await sleep(nbDaysInWeek)
-  return { rows: [], total: 0 } satisfies Models.RowList<ItemModel>
-})
-
-const updateRow = vi.fn(async ({ data, databaseId, rowId, tableId }: { data: object; databaseId: string; rowId: string; tableId: string }): Promise<Models.Row> => {
-  await sleep(nbDaysInWeek)
-  const item = mockItemModel({ $databaseId: databaseId, $id: rowId, $tableId: tableId, ...data })
-  return item satisfies Models.Row
-})
-
-class TablesDB {
-  public createRow = createRow
-  public deleteRow = deleteRow
-  public listRows = listRows
-  public updateRow = updateRow
-  public constructor(client?: Client) {
-    /* v8 ignore if */
-    if (client) functionReturningVoid()
   }
 }
 
-class Client {
-  public constructor() {
-    functionReturningVoid()
-  }
-  public setProject(project: string) {
-    /* v8 ignore if */
-    if (project) functionReturningVoid()
-    return this
-  }
+function defaultQuery(name: string): unknown {
+  if (name === 'items:health') return { schemaVersion: 1 }
+  if (name === 'items:getByReference') return mockItemDoc()
+  return []
 }
 
-class Storage {
-  public createFile = createFile
-  public deleteFile = deleteFile
-  public listFiles = listFiles
-  public constructor(client?: Client) {
-    /* v8 ignore if */
-    if (client) functionReturningVoid()
-  }
+function defaultMutation(name: string): unknown {
+  if (name === 'items:create') return 'rec234'
+  if (name === 'photos:generateUploadUrl') return 'https://happy-animal-123.convex.cloud/api/storage/upload?token=abc'
+  if (name === 'photos:removeFiles') return []
+  return undefined
 }
 
-const Query = {
-  limit: vi.fn((nb: number) => ({ isThisMockedDataFromMock: true, limit: nb })),
-  offset: vi.fn((nb: number) => ({ isThisMockedDataFromMock: true, offset: nb })),
+const query = vi.fn<(name: string, args: unknown) => Promise<unknown>>()
+
+const mutation = vi.fn<(name: string, args: unknown) => Promise<unknown>>()
+
+const constructed = vi.fn((_url: string, _options: unknown) => undefined)
+
+class ConvexHttpClient {
+  private readonly mutationMock = mutation
+  private readonly queryMock = query
+  public constructor(url: string, options: unknown) {
+    constructed(url, options)
+  }
+  public mutation(reference: FunctionReference<'mutation'>, args: unknown) {
+    return this.mutationMock(getFunctionName(reference), args)
+  }
+  public query(reference: FunctionReference<'query'>, args: unknown) {
+    return this.queryMock(getFunctionName(reference), args)
+  }
 }
 
 function reset() {
-  createFile.mockClear()
-  createRow.mockClear()
-  deleteFile.mockClear()
-  deleteRow.mockClear()
-  listFiles.mockClear()
-  listRows.mockClear()
-  updateRow.mockClear()
-  Query.limit.mockClear()
-  Query.offset.mockClear()
+  query.mockReset()
+  query.mockImplementation(async (name: string) => {
+    await Promise.resolve()
+    return defaultQuery(name)
+  })
+  mutation.mockReset()
+  mutation.mockImplementation(async (name: string) => {
+    await Promise.resolve()
+    return defaultMutation(name)
+  })
+  constructed.mockClear()
 }
 
-// oxlint-disable-next-line sort-keys
-export const databaseMock = {
-  appwrite: { Client, Query, Storage, TablesDB },
-  createFile,
-  createRow,
-  deleteFile,
-  deleteRow,
-  listFiles,
-  listRows,
-  Query,
+reset()
+
+export const convexMock = {
+  browser: { ConvexHttpClient },
+  constructed,
+  mutation,
+  query,
   reset,
-  updateRow,
 }

@@ -31,7 +31,7 @@ export function AppHomeRecent() {
         <h2 className={titleClass}>Recently added</h2>
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
           {recentItems.map((item, index) => (
-            <AppItemListEntry display="card" index={index} isSquare item={item} key={item.$id} />
+            <AppItemListEntry display="card" index={index} isSquare item={item} key={item.id} />
           ))}
         </div>
       </div>
@@ -40,7 +40,7 @@ export function AppHomeRecent() {
           <h2 className={titleClass}>Recently updated</h2>
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3">
             {updatedItems.map((item, index) => (
-              <AppItemListEntry display="card" index={index} isSquare item={item} key={item.$id} />
+              <AppItemListEntry display="card" index={index} isSquare item={item} key={item.id} />
             ))}
           </div>
         </div>

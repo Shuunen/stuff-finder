@@ -18,7 +18,7 @@ vi.mock('fuse.js/basic', () => {
     }
     public search() {
       void this.items
-      return [{ item: { $id: '1', name: 'Test Item 1' } }, { item: { $id: '2', name: 'Test Item 2' } }]
+      return [{ item: { id: '1', name: 'Test Item 1' } }, { item: { id: '2', name: 'Test Item 2' } }]
     }
   }
   return { default: MockFuse }
@@ -27,13 +27,13 @@ vi.mock('fuse.js/basic', () => {
 describe('page-search.const', () => {
   const mockItems = [
     mockItem({
-      $id: '1',
       barcode: 'BAR123',
+      id: '1',
       reference: 'REF123',
     }),
     mockItem({
-      $id: '2',
       barcode: 'BAR456',
+      id: '2',
       reference: 'REF456',
     }),
   ]
@@ -51,11 +51,11 @@ describe('page-search.const', () => {
         "header": "2 results found for "test query"",
         "results": [
           {
-            "$id": "1",
+            "id": "1",
             "name": "Test Item 1",
           },
           {
-            "$id": "2",
+            "id": "2",
             "name": "Test Item 2",
           },
         ],
@@ -68,28 +68,21 @@ describe('page-search.const', () => {
     expect(vi.mocked(navigate)).toHaveBeenCalledWith('/search/test query', false, {
       header: '2 results found for "test query"',
       results: [
-        { $id: '1', name: 'Test Item 1' },
-        { $id: '2', name: 'Test Item 2' },
+        { id: '1', name: 'Test Item 1' },
+        { id: '2', name: 'Test Item 2' },
       ],
     })
   })
 
   it('navigateToSearch B should navigate to item details for exact match', async () => {
     await navigateToSearch('REF123')
-    expect(vi.mocked(navigate)).toHaveBeenCalledWith('/item/details/1/single')
+    expect(vi.mocked(navigate)).toHaveBeenCalledWith('/item/details/REF123/name-b', false, { stepsBack: 2 })
   })
 
   it('navigateToSearch C should navigate to item details for single fuzzy result', async () => {
     const { default: Fuse } = await import('fuse.js/basic')
-    vi.spyOn(Fuse.prototype, 'search').mockReturnValueOnce([{ item: { $id: '42', name: 'Only Item' } }] as never)
+    vi.spyOn(Fuse.prototype, 'search').mockReturnValueOnce([{ item: mockItem({ id: '42', name: 'Only Item', reference: 'only/1' }) }] as never)
     await navigateToSearch('only')
-    expect(vi.mocked(navigate)).toHaveBeenCalledWith('/item/details/42/single')
-  })
-
-  it('navigateToSearch D should fallback to empty id when single result has no id', async () => {
-    const { default: Fuse } = await import('fuse.js/basic')
-    vi.spyOn(Fuse.prototype, 'search').mockReturnValueOnce([{ item: { name: 'Only Item' } }] as never)
-    await navigateToSearch('only')
-    expect(vi.mocked(navigate)).toHaveBeenCalledWith('/item/details//single')
+    expect(vi.mocked(navigate)).toHaveBeenCalledWith('/item/details/only%2F1/only-item', false, { stepsBack: 2 })
   })
 })

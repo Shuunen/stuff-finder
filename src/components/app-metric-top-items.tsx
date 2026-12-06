@@ -18,7 +18,7 @@ export function AppMetricTopItems({ items }: Props) {
       </div>
       <div className="flex flex-col gap-3">
         {items.map((item, index) => (
-          <AppMetricItemEntry item={item} key={item.$id} rank={index + 1} />
+          <AppMetricItemEntry item={item} key={item.id} rank={index + 1} />
         ))}
       </div>
     </AppCard>

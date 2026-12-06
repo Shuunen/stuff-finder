@@ -8,9 +8,10 @@ import { AppPageCard } from '../components/app-page-card'
 import { defaultImage } from '../constants'
 import type { Item } from '../types/item.types'
 import { getImageFromPaste, imageToWebpDataUrl, isImageFetchable } from '../utils/browser.utils'
-import { getAppWriteIdFromUrl, itemPhotoToImageUrl } from '../utils/database.utils'
+import { photoValueToImageUrl } from '../utils/database.utils'
 import { clearDraft, getDraftKey, restoreDraft, saveDraft } from '../utils/draft.utils'
 import { validateForm } from '../utils/forms.utils'
+import { findItemByReference, itemDetailsPath, itemPrintPath } from '../utils/item-path.utils'
 import { addItem, areItemsEquivalent, formToItem, type itemForm, itemToForm, updateItem } from '../utils/item.utils'
 import { logger } from '../utils/logger.utils'
 import { navigate } from '../utils/navigation.utils'
@@ -22,14 +23,18 @@ function onImageError(image: HTMLImageElement) {
   image.setAttribute('src', defaultImage)
 }
 
+// case-insensitive like the backend, which stays the authority
 function checkExisting(item: Item) {
-  const hasSameReference = item.reference !== '' && state.items.some(one => one.reference === item.reference)
-  const hasSameBarcode = item.barcode !== '' && state.items.some(one => one.barcode === item.barcode)
+  const hasSameReference = findItemByReference(item.reference) !== undefined
+  const barcode = item.barcode.trim().toLowerCase()
+  const hasSameBarcode = barcode !== '' && state.items.some(one => one.barcode.trim().toLowerCase() === barcode)
   const isDuplicate = hasSameBarcode || hasSameReference
   return { hasSameBarcode, hasSameReference, isDuplicate }
 }
 
 const fetchCheckDelay = 500
+
+const convexFileUrlRegex = /\.convex\.cloud\/api\/storage\//u
 
 type LastForm = ReturnType<typeof itemToForm>
 
@@ -37,7 +42,7 @@ type LastForm = ReturnType<typeof itemToForm>
 function useIsNotFetchable(photoValue: string) {
   const [notFetchableUrl, setNotFetchableUrl] = useState('')
   useEffect(() => {
-    const isExternalUrl = /^https?:\/\//u.test(photoValue) && getAppWriteIdFromUrl(photoValue) === undefined
+    const isExternalUrl = /^https?:\/\//u.test(photoValue) && !convexFileUrlRegex.test(photoValue)
     if (!isExternalUrl) return functionReturningVoid
     const controller = new globalThis.AbortController()
     async function check() {
@@ -111,19 +116,41 @@ function usePastedPhoto({
     const previous = pasted?.previousFieldValue ?? ''
     setPasted(undefined)
     if (previous !== '') setPhotoField(previous)
-    photoReference.current?.setAttribute('src', itemPhotoToImageUrl(previous))
+    photoReference.current?.setAttribute('src', photoValueToImageUrl(previous))
   }, [pasted, photoReference, setPhotoField])
   const activePhoto = isActive(fieldValue) ? pasted?.dataUrl : undefined
   return { activePhoto, formKey, isActive, isNotFetchable, remove }
 }
 
+/**
+ * Navigates once an item is saved
+ * @param item the saved item
+ * @param initialItem the item before the edit, undefined when adding
+ */
+function navigateAfterSave(item: Item, initialItem: Item | undefined) {
+  if (initialItem === undefined) {
+    // the add page is replaced by the item details, so the back button on the print page leads to the created item
+    navigate(itemDetailsPath(item), true)
+    navigate(itemPrintPath(item))
+    return
+  }
+  logger.showSuccess('item updated successfully')
+  // the details url holds the reference, a renamed reference needs the new url
+  if (item.reference !== initialItem.reference) {
+    navigate(itemDetailsPath(item), true)
+    return
+  }
+  // Go back to the previous page in history instead of navigating to details, this preserves the user's navigation flow
+  globalThis.history.back()
+}
+
 // oxlint-disable-next-line max-lines-per-function
 export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean }>) {
-  const { id = '' } = useParams<{ id: string }>()
-  logger.debug('PageItemAddEdit', { id, isEdit })
-  const initialItem = state.items.find(one => one.$id === id)
+  const { id = '', reference = '' } = useParams<{ id: string; reference: string }>()
+  logger.debug('PageItemAddEdit', { id, isEdit, reference })
+  const initialItem = isEdit ? findItemByReference(reference) : undefined
   const initialSum = initialItem ? objectSum(initialItem) : 0
-  const { draftKey, startForm } = useDraftForm(getDraftKey(isEdit ? id : ''), initialItem)
+  const { draftKey, startForm } = useDraftForm(getDraftKey(initialItem?.id ?? ''), initialItem)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [canSubmit, setCanSubmit] = useState<boolean>(startForm.isTouched && startForm.isValid)
@@ -131,6 +158,7 @@ export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean 
   const photoReference = useRef<HTMLImageElement>(null)
   const paste = usePastedPhoto({ error, fieldValue: lastForm.fields.photo.value, photoReference, setCanSubmit, setLastForm })
   type Form = typeof itemForm
+  const mode = isEdit ? 'Edit' : 'Add'
 
   const checkExistingSetError = useCallback(
     (item: Item) => {
@@ -145,38 +173,23 @@ export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean 
     [isEdit],
   )
 
-  const onSubmitSuccess = useCallback(
-    (item: Item) => {
-      if (!isEdit) {
-        // the add page is replaced by the item details, so the back button on the print page leads to the created item
-        navigate(`/item/details/${item.$id}`, true)
-        navigate(`/item/print/${item.$id}`)
-        return
-      }
-      logger.showSuccess('item updated successfully')
-      // Go back to the previous page in history instead of navigating to details
-      // This preserves the user's navigation flow
-      globalThis.history.back()
-    },
-    [isEdit],
-  )
-
   const onSubmit = useCallback(async () => {
-    const formItem = formToItem(lastForm)
-    const item = paste.activePhoto === undefined ? formItem : { ...formItem, photos: [paste.activePhoto] }
+    const formItem = formToItem(lastForm, initialItem?.photos)
+    const item = paste.activePhoto === undefined ? formItem : { ...formItem, photos: [{ ref: paste.activePhoto, url: paste.activePhoto }] }
     logger.debug('onSubmit', { form: lastForm, item })
     if (!isEdit && checkExistingSetError(item).isDuplicate) return
     setIsLoading(true)
     const result = await (isEdit ? updateItem(item) : addItem(item))
     if (result.ok) {
       clearDraft(draftKey)
-      onSubmitSuccess({ ...item, $id: result.value.$id })
+      navigateAfterSave(result.value, initialItem)
       return
     }
-    logger.showError(`error ${isEdit ? 'updating' : 'adding'} item`)
+    // the form keeps its values so the user can fix the issue and save again
+    logger.showError(result.error)
     logger.error('onSubmit failed', result)
     setIsLoading(false)
-  }, [checkExistingSetError, draftKey, isEdit, lastForm, onSubmitSuccess, paste.activePhoto])
+  }, [checkExistingSetError, draftKey, initialItem, isEdit, lastForm, paste.activePhoto])
 
   const handlePhoto = useCallback(
     (form: Form) => {
@@ -184,7 +197,7 @@ export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean 
       const field = form.fields.photo
       if (field.value === '') return Result.ok('photo form field value is empty')
       if (!field.isValid) return Result.error(`photo form field value "${field.value}" is not valid`)
-      const url = itemPhotoToImageUrl(field.value)
+      const url = photoValueToImageUrl(field.value)
       form.fields.photo.value = url
       photoReference.current?.setAttribute('src', url)
       return Result.ok(`photo url set to : ${url}`)
@@ -194,7 +207,7 @@ export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean 
 
   const onChange = useCallback(
     (form: Form) => {
-      const item = formToItem(form)
+      const item = formToItem(form, initialItem?.photos)
       const isDifferent = paste.isActive(form.fields.photo.value) || !initialItem || !areItemsEquivalent(initialItem, item)
       const isValid = error === '' && isDifferent && form.isValid
       logger.debug('onChange', {
@@ -233,10 +246,10 @@ export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean 
     }
   }, [])
 
-  if (isEdit && initialItem === undefined) return <p data-testid="item-edit-not-found">Cannot edit, item with id &quot;{id}&quot; not found ;(</p>
+  if (isEdit && initialItem === undefined) return <p data-testid="item-edit-not-found">Cannot edit, item with reference &quot;{reference}&quot; not found ;(</p>
 
   return (
-    <AppPageCard cardTitle={`${isEdit ? 'Edit' : 'Add'} item`} pageCode={`item-${isEdit ? 'edit' : 'add'}`} pageTitle={`${isEdit ? 'Edit' : 'Add'} item`}>
+    <AppPageCard cardTitle={`${mode} item`} pageCode={`item-${mode.toLowerCase()}`} pageTitle={`${mode} item`}>
       <div className="mb-20 flex max-h-[90%] flex-col overflow-x-hidden overflow-y-auto md:mb-0 md:max-h-full">
         {isEdit && (
           <p data-testid="add-edit-intro" className="text-center">
@@ -251,7 +264,7 @@ export function PageItemAddEdit({ isEdit = false }: Readonly<{ isEdit?: boolean 
         {id !== '' && startForm.fields.reference.value === '' && <p>Here is the keyword you search previously : {id}</p>}
         <div className="flex flex-col items-end gap-6 md:flex-row">
           <div className="flex flex-col items-center gap-1 md:w-1/3 md:max-w-72">
-            <img data-testid="add-edit-photo" alt="item visual" height={300} width={400} className="w-auto p-4 md:max-h-80" ref={photoReference} src={itemPhotoToImageUrl(startForm.fields.photo.value)} />
+            <img data-testid="add-edit-photo" alt="item visual" height={300} width={400} className="w-auto p-4 md:max-h-80" ref={photoReference} src={photoValueToImageUrl(startForm.fields.photo.value)} />
             {paste.isNotFetchable && (
               <p className="text-center text-sm text-red-500" data-testid="photo-not-fetchable">
                 Image not fetchable, please right click &gt; copy and paste it, or use a fetchable link

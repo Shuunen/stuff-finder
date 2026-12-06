@@ -13,7 +13,7 @@ export function AppMetricItemsToGive({ items }: Props) {
       <h2>Items to give : {items.length}</h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="metric-items-to-give-grid">
         {items.map(item => (
-          <AppMetricItemEntry item={item} key={item.$id} />
+          <AppMetricItemEntry item={item} key={item.id} />
         ))}
       </div>
     </AppCard>

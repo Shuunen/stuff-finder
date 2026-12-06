@@ -1,25 +1,15 @@
-import type { Models } from 'appwrite'
 import type { InferOutput } from 'valibot'
-import type { itemModelSchema, itemSchema } from '../utils/parsers.utils'
+import type { itemPhotoSchema, itemSchema } from '../utils/parsers.utils'
 
 type ItemInfer = InferOutput<typeof itemSchema>
 
+/**
+ * A photo of an item
+ * @example { ref: "kg2abc...", url: "https://happy-animal-123.convex.cloud/api/storage/..." }
+ */
+export type ItemPhoto = InferOutput<typeof itemPhotoSchema>
+
 export type Item = {
-  /**
-   * @description The date when the item was created
-   * @example "2025-02-09T23:51:44.371+00:00"
-   */
-  $createdAt: ItemInfer['$createdAt']
-  /**
-   * @description Unique identifier for the item
-   * @example "x13-anti-spy" or "507f1f77bcf86cd799439011"
-   */
-  $id: ItemInfer['$id']
-  /**
-   * @description The date when the item was last updated, empty when unknown
-   * @example "2025-02-10T08:12:01.371+00:00"
-   */
-  $updatedAt: ItemInfer['$updatedAt']
   /**
    * @description Barcode of the item (optional)
    * @example "1234567890123"
@@ -36,6 +26,11 @@ export type Item = {
    */
   brand: ItemInfer['brand']
   /**
+   * @description The date when the item was created
+   * @example "2025-02-09T23:51:44.371Z"
+   */
+  createdAt: ItemInfer['createdAt']
+  /**
    * @description Additional details or description about the item
    * @example "MacBook Pro 16-inch, Space Gray, excellent condition"
    */
@@ -45,6 +40,11 @@ export type Item = {
    * @example 1, 2, 3, etc.
    */
   drawer: ItemInfer['drawer']
+  /**
+   * @description Unique identifier for the item, the Convex document id
+   * @example "kd7c9d3f8b2a4e6f1a0b9c8d7e6f5a4b"
+   */
+  id: ItemInfer['id']
   /**
    * @description Whether the item sticker has been printed
    * @example true
@@ -56,12 +56,12 @@ export type Item = {
    */
   name: ItemInfer['name']
   /**
-   * @description Array of photo id for the item
-   * @example ["x13-anti-spy-photo-0-webp"]
+   * @description Photos of the item, each with its ref (Convex storage id or external url) and its displayable url
+   * @example [{ ref: "kg2abc...", url: "https://happy-animal-123.convex.cloud/api/storage/..." }]
    */
   photos: ItemInfer['photos']
   /**
-   * @description Price of the item (0 if not set)
+   * @description Price of the item (-1 if not set)
    * @example 1299, 26.99
    */
   price: ItemInfer['price']
@@ -75,8 +75,11 @@ export type Item = {
    * @example "bought"
    */
   status: ItemInfer['status']
+  /**
+   * @description The date when the item was last updated, empty when unknown
+   * @example "2025-02-10T08:12:01.371Z"
+   */
+  updatedAt: ItemInfer['updatedAt']
 }
 
 export type ItemSuggestions = Record<keyof Item, string[]>
-
-export type ItemModel = InferOutput<typeof itemModelSchema> & Pick<Models.Row, '$createdAt' | '$databaseId' | '$id' | '$permissions' | '$sequence' | '$tableId' | '$updatedAt'>

@@ -13,8 +13,8 @@ async function clickSpeedDialAction(page: Page, name: string) {
 }
 
 type Item = {
-  $createdAt: string
-  $id: string
+  createdAt: string
+  id: string
   barcode: string
   box: string
   brand: string
@@ -22,7 +22,7 @@ type Item = {
   drawer: number
   isPrinted: boolean
   name: string
-  photos: string[]
+  photos: { ref: string; url: string }[]
   price: number
   reference: string
   status: string
@@ -30,13 +30,13 @@ type Item = {
 
 const SAMPLE_ITEMS: Item[] = [
   {
-    $createdAt: '2025-01-01T00:00:00.000Z',
-    $id: 'item-001',
     barcode: '1234567890',
     box: 'A (apple)',
     brand: 'Apple',
+    createdAt: '2025-01-01T00:00:00.000Z',
     details: 'MacBook Pro with M3 chip',
     drawer: 2,
+    id: 'item-001',
     isPrinted: false,
     name: 'MacBook Pro',
     photos: [],
@@ -45,13 +45,13 @@ const SAMPLE_ITEMS: Item[] = [
     status: 'bought',
   },
   {
-    $createdAt: '2025-01-02T00:00:00.000Z',
-    $id: 'item-002',
     barcode: '',
     box: 'H (hardware)',
     brand: 'Sony',
+    createdAt: '2025-01-02T00:00:00.000Z',
     details: 'Noise cancelling headphones',
     drawer: 2,
+    id: 'item-002',
     isPrinted: true,
     name: 'WH-1000XM4',
     photos: [],
@@ -60,13 +60,13 @@ const SAMPLE_ITEMS: Item[] = [
     status: 'bought',
   },
   {
-    $createdAt: '2025-01-03T00:00:00.000Z',
-    $id: 'item-003',
     barcode: '',
     box: 'Bureau',
     brand: '',
+    createdAt: '2025-01-03T00:00:00.000Z',
     details: '',
     drawer: 2,
+    id: 'item-003',
     isPrinted: false,
     name: 'label maker',
     photos: [],
@@ -80,19 +80,21 @@ async function seedDatabase(page: Page, dbItems: Item[] = SAMPLE_ITEMS) {
   await page.evaluate(
     itemsToSeed =>
       new Promise<void>((resolve, reject) => {
-        const request = indexedDB.open('stuff-finder', 1)
+        // Dexie version 2 is IndexedDB version 20, seeding at that version means no upgrade runs on load
+        const request = indexedDB.open('stuff-finder', 20)
         request.addEventListener('upgradeneeded', event => {
           const db = (event.target as IDBOpenDBRequest).result
           if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: '$id' })
+          if (!db.objectStoreNames.contains('itemsById')) db.createObjectStore('itemsById', { keyPath: 'id' })
           if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'key' })
         })
         request.addEventListener('success', event => {
           const db = (event.target as IDBOpenDBRequest).result
-          const tx = db.transaction(['items', 'meta'], 'readwrite')
-          tx.objectStore('items').clear()
+          const tx = db.transaction(['itemsById', 'meta'], 'readwrite')
+          tx.objectStore('itemsById').clear()
           tx.objectStore('meta').clear()
-          for (const item of itemsToSeed) tx.objectStore('items').put(item)
-          tx.objectStore('meta').put({ key: 'credentials', value: { bucketId: 'test', collectionId: 'test', databaseId: 'test', wrap: '' } })
+          for (const item of itemsToSeed) tx.objectStore('itemsById').put(item)
+          tx.objectStore('meta').put({ key: 'credentials', value: { convexUrl: 'https://happy-animal-123.convex.cloud', wrap: '' } })
           tx.objectStore('meta').put({ key: 'itemsTimestamp', value: Date.now() })
           tx.addEventListener('complete', () => {
             db.close()
@@ -110,7 +112,7 @@ async function seedDatabase(page: Page, dbItems: Item[] = SAMPLE_ITEMS) {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.route('https://cloud.appwrite.io/**', route => route.abort())
+  await page.route('https://*.convex.cloud/**', route => route.abort())
   // waitUntil:'commit' establishes the app origin without letting React initialize and read stale IDB data
   await page.goto('/', { waitUntil: 'commit' })
   await page.evaluate(
@@ -196,7 +198,7 @@ test('quick-search with a single match navigates directly to item details', asyn
   const searchInput = page.getByTestId('home').getByTestId('app-floating-dock-input')
   await searchInput.fill('label')
   await searchInput.press('Enter')
-  await expect(page).toHaveURL(/\/item\/details\/item-003/u)
+  await expect(page).toHaveURL(/\/item\/details\/LABEL-001\/label-maker/u)
   await expect(page.getByTestId('page-item-details')).toBeVisible()
 })
 
@@ -230,7 +232,7 @@ test('item add page renders form', async ({ page }) => {
 
 test('item details page shows item metadata and action buttons', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await expect(page.getByTestId('page-item-details')).toBeVisible()
   await expect(page.getByTestId('item-detail-meta')).toBeVisible()
   await expect(page.getByTestId('item-detail-actions')).toBeVisible()
@@ -238,17 +240,30 @@ test('item details page shows item metadata and action buttons', async ({ page }
 
 test('edit button on item details navigates to edit form', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-edit').click()
-  await expect(page).toHaveURL(/\/item\/edit\/item-001/u)
+  await expect(page).toHaveURL(/\/item\/edit\/MBP-M3-2023/u)
   await expect(page.getByTestId('page-item-edit')).toBeVisible()
 })
 
 test('item edit form is pre-filled with existing item data', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/edit/item-001')
+  await page.goto('/item/edit/MBP-M3-2023')
   await expect(page.getByTestId('page-item-edit')).toBeVisible()
   await expect(page.getByTestId('app-form-field-name').locator('input')).toHaveValue('MacBook Pro')
+})
+
+test('item details url gets the readable name segment', async ({ page }) => {
+  await seedDatabase(page)
+  await page.goto('/item/details/MBP-M3-2023')
+  await expect(page).toHaveURL(/\/item\/details\/MBP-M3-2023\/macbook-pro$/u)
+})
+
+test('item details finds the item whatever the reference case and name segment', async ({ page }) => {
+  await seedDatabase(page)
+  await page.goto('/item/details/mbp-m3-2023/old-name')
+  await expect(page.getByTestId('app-pill-reference')).toContainText('MBP-M3-2023')
+  await expect(page).toHaveURL(/\/item\/details\/MBP-M3-2023\/macbook-pro$/u)
 })
 
 test('navigating to a nonexistent item id shows not-found message', async ({ page }) => {
@@ -301,7 +316,7 @@ test('scan page renders', async ({ page }) => {
 test('print page renders for an existing item', async ({ page }) => {
   await stubPrint(page)
   await seedDatabase(page)
-  await page.goto('/item/print/item-001')
+  await page.goto('/item/print/MBP-M3-2023')
   await expect(page.getByTestId('page-item-print')).toBeVisible()
   await expect(page.getByTestId('page-item-print')).toContainText('MacBook Pro')
 })
@@ -309,59 +324,59 @@ test('print page renders for an existing item', async ({ page }) => {
 test('print page size toggle buttons are visible', async ({ page }) => {
   await stubPrint(page)
   await seedDatabase(page)
-  await page.goto('/item/print/item-001')
+  await page.goto('/item/print/MBP-M3-2023')
   await expect(page.getByTestId('print-size-group')).toBeVisible()
 })
 
 test('print page highlight switch is visible', async ({ page }) => {
   await stubPrint(page)
   await seedDatabase(page)
-  await page.goto('/item/print/item-001')
+  await page.goto('/item/print/MBP-M3-2023')
   await expect(page.getByTestId('highlight-switch')).toBeVisible()
 })
 
 test('print label button on item details navigates to print page', async ({ page }) => {
   await stubPrint(page)
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-print-label').click()
-  await expect(page).toHaveURL(/\/item\/print\/item-001/u)
+  await expect(page).toHaveURL(/\/item\/print\/MBP-M3-2023/u)
   await expect(page.getByTestId('page-item-print')).toBeVisible()
 })
 
 test('item details shows price pill for items with a price', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await expect(page.getByTestId('app-pill-price')).toContainText('1500')
 })
 
 test('item details shows barcode pill for items with a barcode', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await expect(page.getByTestId('app-pill-barcode')).toContainText('1234567890')
 })
 
 test('item details shows reference pill for items with a reference', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await expect(page.getByTestId('app-pill-reference')).toContainText('MBP-M3-2023')
 })
 
 test('item details shows print status pill', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await expect(page.getByTestId('app-pill-print-status')).toContainText('not printed')
 })
 
 test('item details shows printed status for already-printed items', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-002')
+  await page.goto('/item/details/WH1000XM4')
   await expect(page.getByTestId('app-pill-print-status')).toContainText('printed')
 })
 
 test('more button opens action menu with edit, clone, and delete options', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-more').click()
   await expect(page.getByTestId('menu-item-edit')).toBeVisible()
   await expect(page.getByTestId('menu-item-clone')).toBeVisible()
@@ -370,16 +385,16 @@ test('more button opens action menu with edit, clone, and delete options', async
 
 test('more menu edit option navigates to item edit page', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-more').click()
   await page.getByTestId('menu-item-edit').click()
-  await expect(page).toHaveURL(/\/item\/edit\/item-001/u)
+  await expect(page).toHaveURL(/\/item\/edit\/MBP-M3-2023/u)
   await expect(page.getByTestId('page-item-edit')).toBeVisible()
 })
 
 test('more menu delete option shows confirmation dialog', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-more').click()
   await page.getByTestId('menu-item-delete').click()
   await expect(page.getByTestId('delete-dialog')).toBeVisible()
@@ -388,8 +403,9 @@ test('more menu delete option shows confirmation dialog', async ({ page }) => {
 
 test('confirm button in delete dialog deletes the item and navigates away', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
-  await page.route('https://cloud.appwrite.io/**', route => (route.request().method() === 'DELETE' ? route.fulfill({ body: '', status: 204 }) : route.abort()))
+  await page.goto('/item/details/MBP-M3-2023')
+  // Convex wire format of a successful mutation
+  await page.route('https://*.convex.cloud/api/mutation', route => route.fulfill({ body: '{"logLines":[],"status":"success","value":null}', contentType: 'application/json', status: 200 }))
   await page.getByTestId('app-button-more').click()
   await page.getByTestId('menu-item-delete').click()
   await page.getByTestId('app-button-delete').click()
@@ -398,7 +414,7 @@ test('confirm button in delete dialog deletes the item and navigates away', asyn
 
 test('cancel button in delete dialog closes the dialog', async ({ page }) => {
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-more').click()
   await page.getByTestId('menu-item-delete').click()
   await expect(page.getByTestId('delete-dialog')).toBeVisible()
@@ -409,9 +425,9 @@ test('cancel button in delete dialog closes the dialog', async ({ page }) => {
 
 test('quick-search with multiple matches navigates to the search page', async ({ page }) => {
   await seedDatabase(page, [
-    { ...SAMPLE_ITEMS[0], $id: 'item-001', name: 'Blue Widget' },
-    { ...SAMPLE_ITEMS[1], $id: 'item-002', name: 'Blue Gadget' },
-    { ...SAMPLE_ITEMS[2], $id: 'item-003', name: 'Red Thing' },
+    { ...SAMPLE_ITEMS[0], id: 'item-001', name: 'Blue Widget' },
+    { ...SAMPLE_ITEMS[1], id: 'item-002', name: 'Blue Gadget' },
+    { ...SAMPLE_ITEMS[2], id: 'item-003', name: 'Red Thing' },
   ])
   await page.goto('/')
   const searchInput = page.getByTestId('home').getByTestId('app-floating-dock-input')
@@ -474,7 +490,7 @@ test('item add page shows the search term when navigated from a failed search', 
 test('more menu clone option navigates to item add page and pre-fills the form', async ({ page }) => {
   await page.context().grantPermissions(['clipboard-write', 'clipboard-read'])
   await seedDatabase(page)
-  await page.goto('/item/details/item-001')
+  await page.goto('/item/details/MBP-M3-2023')
   await page.getByTestId('app-button-more').click()
   await page.getByTestId('menu-item-clone').click()
   await expect(page).toHaveURL(/\/item\/add/u)
@@ -548,7 +564,7 @@ test('settings page kitchen sink button opens the kitchen sink', async ({ page }
 test('highlight switch toggles checked state when clicked', async ({ page }) => {
   await stubPrint(page)
   await seedDatabase(page)
-  await page.goto('/item/print/item-001')
+  await page.goto('/item/print/MBP-M3-2023')
   // the page auto-prints on load then updates the item, wait for that to finish before interacting
   await expect(page.locator('.shu-toast')).toBeAttached()
   const switchInput = page.getByTestId('highlight-switch').locator('input[type="checkbox"]')

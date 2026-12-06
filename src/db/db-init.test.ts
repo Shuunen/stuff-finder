@@ -46,7 +46,7 @@ describe('db-init', () => {
         { key: 'display', value: display },
         { key: 'theme', value: theme },
       ])
-      state.credentials = { bucketId: '', collectionId: '', databaseId: '', wrap: '' }
+      state.credentials = { convexUrl: '', wrap: '' }
       state.display = 'card'
       state.theme = 'light'
       await loadFromDexie()
@@ -64,18 +64,18 @@ describe('db-init', () => {
       await syncItemsToDb()
       const stored = await db.items.toArray()
       expect(stored).toHaveLength(1)
-      expect(stored[0]?.$id).toBe(item.$id)
+      expect(stored[0]?.id).toBe(item.id)
       const meta = await db.meta.get('itemsTimestamp')
       expect(meta?.value).toBe(42)
     })
 
     it('B clears previous items before writing', async () => {
-      await db.items.put(mockItem({ $id: 'old-item' }))
-      state.items = [mockItem({ $id: 'fresh-item' })]
+      await db.items.put(mockItem({ id: 'old-item' }))
+      state.items = [mockItem({ id: 'fresh-item' })]
       await syncItemsToDb()
       const stored = await db.items.toArray()
       expect(stored).toHaveLength(1)
-      expect(stored[0]?.$id).toBe('fresh-item')
+      expect(stored[0]?.id).toBe('fresh-item')
     })
 
     it('C stores only timestamp when items are empty', async () => {

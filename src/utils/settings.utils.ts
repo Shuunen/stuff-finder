@@ -1,27 +1,24 @@
 import { createTextField, type Form } from './forms.utils'
 import { state } from './state.utils'
 
+export const convexUrlRegex = /^https:\/\/[a-z0-9-]+\.convex\.cloud$/u
+
 export const settingsForm = {
-  errorMessage: 'AppWrite database id is required', // this is the default error message when the form is empty
+  errorMessage: 'Convex deployment URL is required', // this is the default error message when the form is empty
   fields: {
-    bucketId: createTextField({
+    convexUrl: createTextField({
       isRequired: true,
-      label: 'AppWrite storage bucket id',
-      link: 'https://appwrite.io/',
-      regex: /^[\w-]{20,100}$/u,
-      value: state.credentials.bucketId,
+      label: 'Convex deployment URL',
+      link: 'https://docs.convex.dev/production/hosting/',
+      regex: convexUrlRegex,
+      value: state.credentials.convexUrl,
     }),
-    collectionId: createTextField({
-      isRequired: true,
-      label: 'AppWrite collection id',
-      regex: /^[\w-]{20,100}$/u,
-      value: state.credentials.collectionId,
-    }),
-    databaseId: createTextField({
-      isRequired: true,
-      label: 'AppWrite database id',
-      regex: /^[\w-]{20,100}$/u,
-      value: state.credentials.databaseId,
+    wrap: createTextField({
+      // optional, so an empty key is valid from the start
+      isValid: true,
+      label: 'WrapAPI key (optional, enables barcode suggestions)',
+      regex: /^\w*$/u,
+      value: state.credentials.wrap,
     }),
   },
   isTouched: false,

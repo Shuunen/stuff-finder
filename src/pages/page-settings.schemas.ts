@@ -1,11 +1,9 @@
 import { type InferOutput, object, pipe, regex, string } from 'valibot'
-
-const appwriteIdPattern = /^[\w-]{20,100}$/u
+import { convexUrlRegex } from '../utils/settings.utils'
 
 export const settingsSchema = object({
-  bucketId: pipe(string(), regex(appwriteIdPattern, 'Appwrite storage bucket id is invalid')),
-  collectionId: pipe(string(), regex(appwriteIdPattern, 'Appwrite collection id is invalid')),
-  databaseId: pipe(string(), regex(appwriteIdPattern, 'Appwrite database id is invalid')),
+  convexUrl: pipe(string(), regex(convexUrlRegex, 'Use your deployment URL, like https://happy-animal-123.convex.cloud')),
+  wrap: string(),
 })
 
 export const settingsSchemas = [settingsSchema]

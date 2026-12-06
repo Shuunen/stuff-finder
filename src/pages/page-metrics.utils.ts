@@ -68,9 +68,9 @@ export function getItemsWithoutPhoto(items: Item[]): Item[] {
 
 const photoUrlRegex = /^(?:https?:\/\/|data:)/u
 
-// photos should be upload ids, a url means the photo was never uploaded to the bucket
+// photo refs should be storage ids, a url means the photo was never uploaded to the Convex storage
 export function getItemsWithPhotoUrl(items: Item[]): Item[] {
-  return items.filter(item => Boolean(item.photos) && item.photos.some(photo => photoUrlRegex.test(photo)))
+  return items.filter(item => Boolean(item.photos) && item.photos.some(photo => photoUrlRegex.test(photo.ref)))
 }
 
 export type BoxSortCriteria = 'items' | 'name' | 'value'

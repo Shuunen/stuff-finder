@@ -1,28 +1,45 @@
 import { useEffect } from 'react'
-import { useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { AppItemDetails } from '../components/app-item-details'
 import { setPageTitle } from '../utils/browser.utils'
+import { findItemByReference, itemDetailsPath, itemNameSlug } from '../utils/item-path.utils'
 import { logger } from '../utils/logger.utils'
-import { state } from '../utils/state.utils'
+import { navigate } from '../utils/navigation.utils'
+
+/**
+ * Reads how many history steps the back button goes, 2 when the search page was skipped
+ * @param locationState the router navigation state
+ * @returns the number of steps
+ */
+function stepsBackFromState(locationState: unknown) {
+  if (typeof locationState === 'object' && locationState !== null && 'stepsBack' in locationState && typeof locationState.stepsBack === 'number') return locationState.stepsBack
+  return 1
+}
 
 export function PageItemDetails() {
-  const { id, context } = useParams<{ id: string; context?: string }>()
+  const { name, reference } = useParams<{ name?: string; reference: string }>()
+  const location = useLocation()
+  const item = reference === undefined ? undefined : findItemByReference(reference)
 
   useEffect(() => {
-    if (id === undefined) return
+    if (reference === undefined) return
     window.scrollTo({ behavior: 'smooth', top: 0 })
-  }, [id])
+  }, [reference])
 
-  if (typeof id !== 'string') return <p data-testid="item-id-required">An id in the url is required, got &quot;{id}&quot;</p>
-  const item = state.items.find(one => one.$id === id)
-  if (item === undefined) return <p data-testid="item-not-found">Item with id &quot;{id}&quot; not found ;(</p>
+  // the name segment is informative only, keep it readable when missing or stale
+  useEffect(() => {
+    if (item === undefined || name === itemNameSlug(item)) return
+    navigate(itemDetailsPath(item), true, location.state)
+  }, [item, location.state, name])
+
+  if (typeof reference !== 'string') return <p data-testid="item-id-required">A reference in the url is required, got &quot;{reference}&quot;</p>
+  if (item === undefined) return <p data-testid="item-not-found">Item with reference &quot;{reference}&quot; not found ;(</p>
   logger.debug('PageItemDetails', { item })
-  const stepsBack = context === 'single' ? 2 : 1 // oxlint-disable-line @typescript-eslint/no-magic-numbers
   setPageTitle(`${item.name} - Details`)
 
   return (
     <div className="mx-auto flex min-h-dvh flex-col justify-center pb-24" data-page="item-details" data-testid="page-item-details">
-      <AppItemDetails item={item} stepsBack={stepsBack} />
+      <AppItemDetails item={item} stepsBack={stepsBackFromState(location.state)} />
     </div>
   )
 }
