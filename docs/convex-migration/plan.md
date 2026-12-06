@@ -8,7 +8,7 @@ Replace Appwrite (items table + image bucket) with a single Convex deployment, m
 
 The Settings page drops its 3 Appwrite ids (`databaseId`, `collectionId`, `bucketId`) for one required field, the Convex deployment URL, plus the existing optional WrapAPI key.
 
-Existing data is backed up in `/home/rominou/Downloads/backup/` (`2026-12-05_stuff-finder_items.json`: 932 items, 936 photo refs; `2026-12_Stuff Finder pictures/`: 931 files, 21 MB) and is imported into the new deployment.
+Existing data is backed up in `backup/` at the repo root (git-ignored, deleted once the migration succeeds): `2026-12-06_stuff-finder_items.json` (932 items, 936 photo refs, 935 unique), `2026-12-06_stuff-finder_files.json` (941 Appwrite file records: `$id`, `name`, `mimeType`, `sizeOriginal`...) and `pictures/` (940 files, 33 MB, named after the Appwrite file `name` with `/` replaced by `_`). Every photo ref matches a file `$id` exactly, so `files.json` maps each ref to its file. One file (`8437014791198-photo-0-jpg`) returns a 500 from Appwrite and is not downloaded; no item references it. The backup is imported into the new deployment.
 
 ## Current state (verified)
 
@@ -173,7 +173,7 @@ Tests: matcher fixtures built from the real filename patterns, `--map` override,
 
 From the repo's CLAUDE.md: camelCase constants, `undefined` not `null`, `invariant` not `!`, no silent failures (`logger.error` / `logger.warn`), never disable a lint rule without asking, tests use `getByTestId` only, `pnpm check` (100% coverage, e2e) passes before every commit, UI changes verified in Chrome (Settings hover and disabled states).
 
-Safety: the implementer never runs `npx convex deploy`, logs in to Convex, runs the import with `--apply` or `npx convex import`, or touches the Appwrite project without the owner starting it. Never modify or delete `/home/rominou/Downloads/backup/`.
+Safety: the implementer never runs `npx convex deploy`, logs in to Convex, runs the import with `--apply` or `npx convex import`, or touches the Appwrite project without the owner starting it. Never modify or delete `backup/` before the migration is validated.
 
 ## Out of scope (added to TODOS.md)
 
