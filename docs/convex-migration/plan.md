@@ -24,20 +24,20 @@ Existing data is backed up in `backup/` at the repo root (git-ignored, deleted o
 
 ## Decisions
 
-| #   | Topic            | Decision                                                                                                                                                                                                 |
-| --- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #   | Topic            | Decision                                                                                                                                                                                                                                                         |
+| --- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D1  | Item id and URLs | Convex `_id` is the internal item id. URLs use the reference plus an optional readable name: `/item/details/:reference/:name?` (edit and print take the reference only), URL-encoded, looked up case-insensitively. Renaming a reference changes the item's URL. |
-| D2  | Field names      | Renamed everywhere in the app now: `$id` -> `id` (mapped from `_id`), `$createdAt` -> `createdAt`, `$updatedAt` -> `updatedAt`. No `$` name remains.                                                     |
-| D3  | Dates            | `createdAt` / `updatedAt` are explicit ISO-8601 fields (not `_creationTime`), so imported items keep their backup dates. The server sets them on `create` / `update`.                                     |
-| D4  | Photos           | Stored on the item as `photos: string[]` of refs (a Convex storage id, or an external URL when it matches `^https?://`). `list` returns `photos: { ref, url }[]`; the app works with these objects only. |
-| D5  | Auth             | No token, like what-now. Anyone with the URL can read, change and delete data and fill storage. Documented in the README.                                                                                |
-| D6  | Cutover          | Hard cut in one PR, no Appwrite code path kept. Rollback = redeploy the previous release; Appwrite data is never modified.                                                                               |
-| D7  | Dexie v2         | The upgrade clears `items` and `itemsTimestamp` and rewrites `credentials` to `{ wrap }`; status becomes `settings-required`.                                                                            |
-| D8  | WrapAPI key      | Kept as an optional second Settings field.                                                                                                                                                               |
-| D9  | Import           | Light script: dry run by default, report, resumable state, parity check. Ingest with `npx convex import --append`; duplicates detected through a `legacyId` field and removed by an internal `dedupeByLegacyId` mutation. |
-| D10 | Destructive APIs | No wipe mutation at all (public or internal). Clearing the table, if ever needed, is done from the Convex dashboard. `dedupeByLegacyId` is internal (CLI only).                                        |
-| D11 | Deferred work    | Written to `TODOS.md` (see "Out of scope").                                                                                                                                                              |
-| D12 | Uniqueness       | `reference` (required) and `barcode` (when non-empty) are unique, case-insensitive, enforced by the server. `barcode` stays an optional field.                                                           |
+| D2  | Field names      | Renamed everywhere in the app now: `$id` -> `id` (mapped from `_id`), `$createdAt` -> `createdAt`, `$updatedAt` -> `updatedAt`. No `$` name remains.                                                                                                             |
+| D3  | Dates            | `createdAt` / `updatedAt` are explicit ISO-8601 fields (not `_creationTime`), so imported items keep their backup dates. The server sets them on `create` / `update`.                                                                                            |
+| D4  | Photos           | Stored on the item as `photos: string[]` of refs (a Convex storage id, or an external URL when it matches `^https?://`). `list` returns `photos: { ref, url }[]`; the app works with these objects only.                                                         |
+| D5  | Auth             | No token, like what-now. Anyone with the URL can read, change and delete data and fill storage. Documented in the README.                                                                                                                                        |
+| D6  | Cutover          | Hard cut in one PR, no Appwrite code path kept. Rollback = redeploy the previous release; Appwrite data is never modified.                                                                                                                                       |
+| D7  | Dexie v2         | The upgrade clears `items` and `itemsTimestamp` and rewrites `credentials` to `{ wrap }`; status becomes `settings-required`.                                                                                                                                    |
+| D8  | WrapAPI key      | Kept as an optional second Settings field.                                                                                                                                                                                                                       |
+| D9  | Import           | Light script: dry run by default, report, resumable state, parity check. Ingest with `npx convex import --append`; duplicates detected through a `legacyId` field and removed by an internal `dedupeByLegacyId` mutation.                                        |
+| D10 | Destructive APIs | No wipe mutation at all (public or internal). Clearing the table, if ever needed, is done from the Convex dashboard. `dedupeByLegacyId` is internal (CLI only).                                                                                                  |
+| D11 | Deferred work    | Written to `TODOS.md` (see "Out of scope").                                                                                                                                                                                                                      |
+| D12 | Uniqueness       | `reference` (required) and `barcode` (when non-empty) are unique, case-insensitive, enforced by the server. `barcode` stays an optional field.                                                                                                                   |
 
 ## Target design
 
@@ -84,13 +84,13 @@ Tests: `convex-test` with what-now's vitest setup, 100% coverage. The implemente
 - `itemPhotoToImageUrl` (or its replacement) reads `photo.url`; an empty URL renders `defaultImage` and logs `logger.warn`.
 - Error codes mapped to typed `Result` errors, with copy:
 
-| Code             | Copy                                                     |
-| ---------------- | -------------------------------------------------------- |
-| `ITEM_NOT_FOUND` | "This item no longer exists, it may have been deleted"   |
-| `REFERENCE_EXISTS` | "Another item already uses this reference" |
-| `BARCODE_EXISTS` | "Another item already uses this barcode" |
-| `UPLOAD_FAILED`  | "Photo 2 of 3 failed to upload, nothing was saved, try again" |
-| `LIST_FAILED`    | "Could not load items, check your connection or Settings" |
+| Code               | Copy                                                          |
+| ------------------ | ------------------------------------------------------------- |
+| `ITEM_NOT_FOUND`   | "This item no longer exists, it may have been deleted"        |
+| `REFERENCE_EXISTS` | "Another item already uses this reference"                    |
+| `BARCODE_EXISTS`   | "Another item already uses this barcode"                      |
+| `UPLOAD_FAILED`    | "Photo 2 of 3 failed to upload, nothing was saved, try again" |
+| `LIST_FAILED`      | "Could not load items, check your connection or Settings"     |
 
 - `LIST_FAILED` keeps the cached Dexie items visible and logs.
 - The app never logs the deployment URL (unit test).
