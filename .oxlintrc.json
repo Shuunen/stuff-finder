@@ -44,7 +44,7 @@
     "vi": "readonly",
     "window": "readonly"
   },
-  "ignorePatterns": [".git", "brag", "*.d.ts", "coverage", "dist", "node_modules", "out-tsc", "test-output"],
+  "ignorePatterns": [".git", "brag", "convex/_generated", "*.d.ts", "coverage", "dist", "node_modules", "out-tsc", "test-output"],
   "options": {
     "typeAware": true,
     "typeCheck": true
@@ -173,6 +173,7 @@
     "no-rest-spread-properties": "off",
     "no-ternary": "off",
     "no-unassigned-import": "off",
+    "no-underscore-dangle": ["warn", { "allow": ["_id", "_creationTime"] }],
     "no-undefined": "off",
     "no-unnecessary-condition": "off",
     "no-unnecessary-type-arguments": "off",

@@ -2,3 +2,4 @@ minimumReleaseAgeExclude:
   - knip@6.45.0
 allowBuilds:
   bun: true
+  esbuild: false

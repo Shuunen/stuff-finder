@@ -64,8 +64,8 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      exclude: ['**/*.types.ts', '**/*.tsx', '**/*.d.ts', '**/*.css', '**/*.snap', 'src/pwa.ts', 'src/db/db.ts'],
-      include: ['src'],
+      exclude: ['**/*.types.ts', '**/*.tsx', '**/*.d.ts', '**/*.css', '**/*.snap', 'src/pwa.ts', 'src/db/db.ts', 'convex/_generated', 'convex/tsconfig.json'],
+      include: ['src', 'convex'],
       provider: 'v8' as const,
       reporter: [['text', { maxCols: 120 }], 'lcov'],
       thresholds: {
@@ -74,7 +74,7 @@ export default defineConfig({
     },
     environment: 'happy-dom',
     globals: true,
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'convex/**/*.test.ts'],
     reporters: ['dot'],
     silent: true,
   },
