@@ -14,7 +14,6 @@ import { navigate } from './navigation.utils'
  */
 function onStatusChangeSync(status: AppStatus) {
   if (isTestEnvironment()) return
-  if (status === 'settings-required') navigate('/settings')
   if (status === 'ready' && document.location.pathname.includes('/settings')) navigate('/')
 }
 

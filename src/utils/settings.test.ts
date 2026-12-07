@@ -1,7 +1,7 @@
 import { Result } from 'shuutils'
 import type { checkConvexUrl } from '../db/convex-client.utils'
 import { mockItem, mockState } from './mock.utils'
-import { convexUrlFieldError, isConvexUrlValid, normalizeConvexUrl, saveSettings, settingsCopy } from './settings.utils'
+import { convexUrlFieldError, isConvexUrlValid, isSettingsRequired, normalizeConvexUrl, saveSettings, settingsCopy, shouldRedirectToSettings } from './settings.utils'
 
 const deploymentUrl = 'https://happy-animal-123.convex.cloud'
 
@@ -111,5 +111,23 @@ describe('settings.utils', () => {
     const result = await saveSettings({ convexUrl: deploymentUrl, wrap: '' })
     expect(result).toStrictEqual(Result.error(settingsCopy.offline))
     onlineSpy.mockRestore()
+  })
+
+  it('isSettingsRequired A only the first load without url asks for settings', () => {
+    expect(isSettingsRequired('settings-required')).toBe(true)
+    expect(isSettingsRequired('loading')).toBe(false)
+    expect(isSettingsRequired('failed')).toBe(false)
+  })
+
+  it('shouldRedirectToSettings A sends every other page to settings', () => {
+    expect(shouldRedirectToSettings(true, '/')).toBe(true)
+    expect(shouldRedirectToSettings(true, '/items')).toBe(true)
+    expect(shouldRedirectToSettings(true, '/item/add')).toBe(true)
+  })
+
+  it('shouldRedirectToSettings B keeps settings and kitchen sink, and everything once set up', () => {
+    expect(shouldRedirectToSettings(true, '/settings')).toBe(false)
+    expect(shouldRedirectToSettings(true, '/kitchen-sink')).toBe(false)
+    expect(shouldRedirectToSettings(false, '/items')).toBe(false)
   })
 })

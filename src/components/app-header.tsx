@@ -8,11 +8,13 @@ import { navigate } from '../utils/navigation.utils'
 import { searchCountState, watchSearchCountState } from '../utils/search-count.utils'
 import { state, watchState } from '../utils/state.utils'
 import { AppButton } from './app-button'
+import { useIsSettingsRequired } from './use-is-settings-required'
 
 export function AppHeader() {
   const { pathname } = useLocation()
   const [itemCount, setItemCount] = useState(state.items.length)
   const [searchResultCount, setSearchResultCount] = useState(searchCountState.resultCount)
+  const isSettingsRequired = useIsSettingsRequired()
 
   // watchers have no unsubscribe, so register once per mount and ignore calls after unmount
   useEffect(() => {
@@ -40,11 +42,15 @@ export function AppHeader() {
             <span className="ml-0.5 inline-block size-2.5 rounded-full border-2 bg-primary align-baseline" />
           </button>
         )}
-        <AppButton color="pastel-1" label={countLabel} name="item-count" onClick={() => navigate('/items')} />
-        <AppButton name="see-all" onClick={() => navigate('/items')} label="See all" endIcon={<ArrowForwardIcon />} variant="text" />
+        {!isSettingsRequired && (
+          <>
+            <AppButton color="pastel-1" label={countLabel} name="item-count" onClick={() => navigate('/items')} />
+            <AppButton name="see-all" onClick={() => navigate('/items')} label="See all" endIcon={<ArrowForwardIcon />} variant="text" />
+          </>
+        )}
       </div>
       <div className="flex items-end gap-4">
-        <AppButton className="max-lg:hidden!" color="pastel-1" name="add-item" onClick={() => navigate('/item/add')} label="Add item" endIcon={<AddIcon />} />
+        {!isSettingsRequired && <AppButton className="max-lg:hidden!" color="pastel-1" name="add-item" onClick={() => navigate('/item/add')} label="Add item" endIcon={<AddIcon />} />}
         <AppButton name="settings" onClick={() => navigate('/settings')} label="Settings" endIcon={<SettingsIcon />} />
       </div>
     </div>

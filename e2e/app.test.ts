@@ -145,9 +145,30 @@ test('root element mounts and renders content', async ({ page }) => {
   await expect(page.locator('#app')).not.toBeEmpty()
 })
 
-test('quick-search is disabled when no credentials are set', async ({ page }) => {
+test('without a deployment url every page sends to settings', async ({ page }) => {
+  await page.goto('/items')
+  await expect(page).toHaveURL(/\/settings$/u)
+  await page.goto('/metrics')
+  await expect(page).toHaveURL(/\/settings$/u)
+  await page.goto('/item/add')
+  await expect(page).toHaveURL(/\/settings$/u)
   await page.goto('/')
-  await expect(page.getByTestId('home').getByTestId('app-floating-dock-input')).toBeDisabled()
+  await expect(page).toHaveURL(/\/settings$/u)
+})
+
+test('without a deployment url only settings is offered', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(page.getByTestId('page-settings')).toBeVisible()
+  await expect(page.getByTestId('app-floating-dock-input')).toHaveCount(0)
+  await expect(page.getByTestId('app-header').getByTestId('app-button-settings')).toBeVisible()
+  await expect(page.getByTestId('app-header').getByTestId('app-button-see-all')).toHaveCount(0)
+  await expect(page.getByTestId('app-header').getByTestId('app-button-item-count')).toHaveCount(0)
+  await expect(page.getByTestId('app-header').getByTestId('app-button-add-item')).toHaveCount(0)
+  await expect(page.getByTestId('speed-dial-action-settings')).toHaveCount(1)
+  await expect(page.getByTestId('speed-dial-action-add')).toHaveCount(0)
+  await expect(page.getByTestId('speed-dial-action-metrics')).toHaveCount(0)
+  await expect(page.getByTestId('speed-dial-action-scan')).toHaveCount(0)
+  await expect(page.getByTestId('speed-dial-action-home')).toHaveCount(0)
 })
 
 test('settings page renders credential form', async ({ page }) => {
@@ -305,11 +326,13 @@ test('kitchen-sink page renders', async ({ page }) => {
 })
 
 test('navigating to an unknown route shows the error page', async ({ page }) => {
+  await seedDatabase(page)
   await page.goto('/this-page-does-not-exist')
   await expect(page.getByTestId('page-error')).toBeVisible()
 })
 
 test('scan page renders', async ({ page }) => {
+  await seedDatabase(page)
   await page.goto('/scan')
   await expect(page.getByTestId('page-scan')).toBeVisible()
 })
