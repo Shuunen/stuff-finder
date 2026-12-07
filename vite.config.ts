@@ -64,7 +64,7 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      exclude: ['**/*.types.ts', '**/*.tsx', '**/*.d.ts', '**/*.css', '**/*.snap', 'src/pwa.ts', 'src/db/db.ts', 'convex/_generated', 'convex/tsconfig.json'],
+      exclude: ['**/*.types.ts', '**/*.tsx', '**/*.d.ts', '**/*.css', '**/*.snap', 'src/pwa.ts', 'src/db/db.ts', 'src/bin/import-backup.ts', 'convex/_generated', 'convex/tsconfig.json'],
       include: ['src', 'convex'],
       provider: 'v8' as const,
       reporter: [['text', { maxCols: 120 }], 'lcov'],
