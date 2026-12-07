@@ -2,7 +2,22 @@ import path from 'node:path'
 import { invariant } from 'es-toolkit'
 import { Result } from 'shuutils'
 import { toKey as backendToKey } from '../../convex/helpers'
-import { type BackupFile, type BackupItem, deploymentName, type ImportState, isExternalUrl, itemsToImport, parseOptions, type PhotoFile, resolvePhotos, toImportDoc, toJsonl, toKey, uploadPhotos } from './import-backup.utils.ts'
+import {
+  type BackupFile,
+  type BackupItem,
+  deploymentName,
+  type ImportState,
+  isExternalUrl,
+  itemsToImport,
+  parseOptions,
+  type PhotoFile,
+  resolvePhotos,
+  stateForDeployment,
+  toImportDoc,
+  toJsonl,
+  toKey,
+  uploadPhotos,
+} from './import-backup.utils.ts'
 
 function backupItem(data: Partial<BackupItem> = {}): BackupItem {
   return {
@@ -183,7 +198,7 @@ describe('import-backup.utils', () => {
       ['ref-b', { fileName: 'b.webp', mimeType: 'image/webp' }],
       ['ref-c', { fileName: 'c.jpg', mimeType: 'image/jpeg' }],
     ])
-    const state: ImportState = { uploads: { 'b.webp': 'storage-b' } }
+    const state: ImportState = { deployment: 'dev', uploads: { 'b.webp': 'storage-b' } }
     const calls: string[] = []
     const deps = {
       readPicture: vi.fn<(fileName: string) => Promise<Uint8Array>>(async fileName => {
@@ -216,11 +231,24 @@ describe('import-backup.utils', () => {
       ['ref-a', { fileName: 'a.jpg', mimeType: 'image/jpeg' }],
       ['ref-b', { fileName: 'b.jpg', mimeType: 'image/jpeg' }],
     ])
-    const state: ImportState = { uploads: {} }
+    const state: ImportState = { deployment: 'dev', uploads: {} }
     const upload = vi.fn<(bytes: Uint8Array, mimeType: string) => Promise<string>>()
     upload.mockResolvedValueOnce('storage-a').mockRejectedValueOnce(new Error('photo upload failed with status 500'))
     const deps = { readPicture: () => Promise.resolve(new Uint8Array([1])), saveState: () => Promise.resolve(), upload }
     await expect(uploadPhotos(photos, state, deps)).rejects.toThrow('photo upload failed with status 500')
     expect(state.uploads).toStrictEqual({ 'a.jpg': 'storage-a' })
+  })
+})
+
+describe('stateForDeployment', () => {
+  it('stateForDeployment A keeps the uploads of the same deployment', () => {
+    const saved: ImportState = { deployment: 'dev', uploads: { 'a.jpg': 'storage-a' } }
+    expect(stateForDeployment(saved, 'dev')).toBe(saved)
+  })
+
+  it('stateForDeployment B drops the uploads of another deployment or of no state', () => {
+    const saved: ImportState = { deployment: 'dev', uploads: { 'a.jpg': 'storage-a' } }
+    expect(stateForDeployment(saved, 'prod')).toStrictEqual({ deployment: 'prod', uploads: {} })
+    expect(stateForDeployment(undefined, 'prod')).toStrictEqual({ deployment: 'prod', uploads: {} })
   })
 })

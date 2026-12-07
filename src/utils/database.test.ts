@@ -344,16 +344,23 @@ describe('database.utils', () => {
     expect(mutationNames()).not.toContain('items:create')
   })
 
-  it('addItemRemotely D created item not found afterwards', async () => {
+  it('addItemRemotely D created item not found afterwards still succeeds with the written item', async () => {
     convexMock.query.mockResolvedValueOnce(undefined)
-    const result = await addItemRemotely(mockItem({ photos: [] }))
-    expect(result).toStrictEqual(Result.error(errorCopy.ITEM_NOT_FOUND))
+    const item = mockItem({ id: '', photos: [] })
+    const result = await addItemRemotely(item)
+    invariant(result.ok, 'addItemRemotely should succeed')
+    expect(result.value.reference).toBe(item.reference)
   })
 
-  it('addItemRemotely E reading the created item fails', async () => {
+  it('addItemRemotely E reading the created item fails but the save went through', async () => {
     convexMock.query.mockRejectedValueOnce(new Error('offline'))
-    const result = await addItemRemotely(mockItem({ photos: [] }))
-    expect(result).toStrictEqual(Result.error('offline'))
+    convexMock.mutation.mockImplementation(async (name: string) => {
+      await Promise.resolve()
+      return name === 'items:create' ? 'created-id' : []
+    })
+    const item = mockItem({ id: '', photos: [] })
+    const result = await addItemRemotely(item)
+    expect(result).toStrictEqual(Result.ok({ ...item, id: 'created-id' }))
   })
 
   it('updateItemRemotely A removes the replaced photos once the update succeeded', async () => {

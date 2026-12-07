@@ -18,6 +18,7 @@ import {
   parseOptions,
   type PhotoFile,
   resolvePhotos,
+  stateForDeployment,
   toImportDoc,
   toJsonl,
   uploadPhotos,
@@ -36,12 +37,12 @@ async function writeJson(file: string, data: unknown) {
   await writeFile(file, `${JSON.stringify(data, undefined, jsonIndent)}\n`)
 }
 
-async function readState(file: string): Promise<ImportState> {
+async function readState(file: string, deployment: string): Promise<ImportState> {
   try {
-    return await readJson<ImportState>(file)
+    return stateForDeployment(await readJson<ImportState>(file), deployment)
   } catch {
     // no state yet, this is the first run
-    return { uploads: {} }
+    return stateForDeployment(undefined, deployment)
   }
 }
 
@@ -76,7 +77,7 @@ async function apply(options: ImportOptions, client: ConvexHttpClient, { report,
     return
   }
   const stateFile = path.join(options.out, 'import-state.json')
-  const storageIds = await uploadPhotos(resolved, await readState(stateFile), {
+  const storageIds = await uploadPhotos(resolved, await readState(stateFile, deploymentName(options.url)), {
     readPicture: fileName => readFile(path.join(options.pictures, fileName)),
     saveState: state => writeJson(stateFile, state),
     upload: (bytes, mimeType) => uploadBytes(client, bytes, mimeType),

@@ -52,7 +52,19 @@ export type PhotoFile = {
 }
 
 export type ImportState = {
+  deployment: string
   uploads: Record<string, string>
+}
+
+/**
+ * Keeps the uploads of a previous run only when they went to the same deployment, storage ids are not valid in another one
+ * @param saved the state read from the disk, if any
+ * @param deployment the deployment name of this run, never the url
+ * @returns the state to resume from
+ */
+export function stateForDeployment(saved: ImportState | undefined, deployment: string): ImportState {
+  if (saved?.deployment === deployment) return saved
+  return { deployment, uploads: {} }
 }
 
 const externalUrlRegex = /^https?:\/\//u

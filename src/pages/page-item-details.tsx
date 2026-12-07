@@ -28,7 +28,8 @@ export function PageItemDetails() {
 
   // the name segment is informative only, keep it readable when missing or stale
   useEffect(() => {
-    if (item === undefined || name === itemNameSlug(item)) return
+    // an item whose name has no slug has no name segment, nothing to fix
+    if (item === undefined || (name ?? '') === itemNameSlug(item)) return
     navigate(itemDetailsPath(item), true, location.state)
   }, [item, location.state, name])
 

@@ -243,47 +243,48 @@ export async function uploadPhotos(item: Item) {
   return Result.ok({ item: { ...item, photos: successes.map(success => success.photo) }, uploaded })
 }
 
-async function getItemByReference(reference: string) {
+// the read follows a write that already succeeded, so a failed read gives the written item instead of an error
+async function getItemByReference(reference: string, fallback: Item) {
   try {
     const client = await getConvexClient()
     const doc = await client.query(api.items.getByReference, { reference })
-    if (isNil(doc)) return Result.error(errorCopy.ITEM_NOT_FOUND)
+    if (isNil(doc)) return Result.ok(fallback)
     return docToItem(doc)
   } catch (error) {
-    return Result.error(convexErrorMessage(error))
+    logger.warn('getItemByReference failed, using the written item', describeError(error))
+    return Result.ok(fallback)
   }
 }
 
-async function writeItem(item: Item, write: (fields: ReturnType<typeof itemToDoc>) => Promise<unknown>) {
+async function writeItem(item: Item, write: (client: Awaited<ReturnType<typeof getConvexClient>>, fields: ReturnType<typeof itemToDoc>) => Promise<unknown>) {
   const prepared = await uploadPhotos(item)
   if (!prepared.ok) return prepared
   try {
-    await write(itemToDoc(prepared.value.item))
+    const client = await getConvexClient()
+    const created = await write(client, itemToDoc(prepared.value.item))
+    return Result.ok({ ...prepared.value.item, id: typeof created === 'string' ? created : prepared.value.item.id })
   } catch (error) {
     logger.error('writeItem failed', describeError(error))
     await removeFilesQuietly(prepared.value.uploaded)
     return Result.error(convexErrorMessage(error))
   }
-  return Result.ok(prepared.value.item)
 }
 
 export async function addItemRemotely(item: Item) {
-  const client = await getConvexClient()
-  const written = await writeItem(item, fields => client.mutation(api.items.create, fields))
+  const written = await writeItem(item, (client, fields) => client.mutation(api.items.create, fields))
   if (!written.ok) return written
-  return getItemByReference(written.value.reference)
+  return getItemByReference(written.value.reference, written.value)
 }
 
 export async function updateItemRemotely(item: Item, currentState = state) {
-  const client = await getConvexClient()
   const id = item.id as Id<'items'>
-  const written = await writeItem(item, fields => client.mutation(api.items.update, { id, ...fields }))
+  const written = await writeItem(item, (client, fields) => client.mutation(api.items.update, { id, ...fields }))
   if (!written.ok) return written
   const oldRefs = currentState.items.find(one => one.id === item.id)?.photos.map(photo => photo.ref) ?? []
   const newRefs = new Set(written.value.photos.map(photo => photo.ref))
   // replaced photos are removed only once the update succeeded, so a failed save never loses a photo
   await removeFilesQuietly(oldRefs.filter(ref => !newRefs.has(ref) && !isExternalUrl(ref)))
-  return getItemByReference(written.value.reference)
+  return getItemByReference(written.value.reference, written.value)
 }
 
 export async function deleteItemRemotely(item: Item) {
