@@ -27,6 +27,8 @@ const defaultDisplay: Display = isBrowserEnvironment() && globalThis.screen.widt
 export const { state, watchState } = createState({
   credentials: defaultCredentials,
   display: defaultDisplay,
+  /** true when this browser cache was upgraded from the Appwrite backend, drives the Settings migration banner */
+  hasUpgradedToConvex: false,
   items: [] as Item[],
   /** timestamp of the last time items were fetched, in milliseconds */
   itemsTimestamp: 0,
@@ -45,3 +47,15 @@ watchState('status', () => {
 })
 
 export type State = typeof state
+
+/**
+ * Gives the app status once the first items load is done
+ * @param isLoaded true when the items were loaded or are fresh enough
+ * @param currentState the app state
+ * @returns ready, settings-required when no deployment url is set, else failed while the cached items stay visible
+ */
+export function appStatusAfterLoad(isLoaded: boolean, currentState = state): AppStatus {
+  if (isLoaded) return 'ready'
+  if (currentState.credentials.convexUrl === '') return 'settings-required'
+  return 'failed'
+}

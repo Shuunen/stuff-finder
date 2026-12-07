@@ -572,3 +572,91 @@ test('highlight switch toggles checked state when clicked', async ({ page }) => 
   await switchInput.click({ force: true })
   await expect(switchInput).toBeChecked()
 })
+
+async function seedAppwriteDatabase(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        // Dexie version 1 is IndexedDB version 10, the app then runs its Convex upgrade on load
+        const request = indexedDB.open('stuff-finder', 10)
+        request.addEventListener('upgradeneeded', event => {
+          const db = (event.target as IDBOpenDBRequest).result
+          db.createObjectStore('items', { keyPath: '$id' })
+          db.createObjectStore('meta', { keyPath: 'key' })
+        })
+        request.addEventListener('success', event => {
+          const db = (event.target as IDBOpenDBRequest).result
+          const tx = db.transaction(['items', 'meta'], 'readwrite')
+          tx.objectStore('items').put({ $id: 'appwrite-1', name: 'old item', reference: 'OLD-1' })
+          tx.objectStore('meta').put({ key: 'credentials', value: { bucketId: 'b', collectionId: 'c', databaseId: 'd', wrap: 'wrapKey' } })
+          tx.objectStore('meta').put({ key: 'itemsTimestamp', value: Date.now() })
+          tx.addEventListener('complete', () => {
+            db.close()
+            resolve()
+          })
+          tx.addEventListener('error', () => {
+            db.close()
+            reject(new Error('IDB transaction failed'))
+          })
+        })
+        request.addEventListener('error', () => reject(new Error('IDB open failed')))
+      }),
+  )
+}
+
+async function stubConvexQueries(page: Page, schemaVersion: number) {
+  await page.route('https://*.convex.cloud/api/query', async route => {
+    const { path } = route.request().postDataJSON() as { path: string }
+    const value = path === 'items:health' ? { schemaVersion } : []
+    await route.fulfill({ body: JSON.stringify({ logLines: [], status: 'success', value }), contentType: 'application/json', status: 200 })
+  })
+}
+
+test('settings upgrade from Appwrite shows the migration banner and keeps the WrapAPI key', async ({ page }) => {
+  await seedAppwriteDatabase(page)
+  await page.goto('/settings')
+  await expect(page.getByTestId('settings-banner-migration')).toContainText('Stuff Finder now stores your data in Convex')
+  await expect(page.getByTestId('settings-wrap')).toHaveValue('wrapKey')
+  await expect(page.getByTestId('settings-convex-url')).toHaveValue('')
+  await expect(page.getByTestId('settings-save')).toBeDisabled()
+})
+
+test('settings fresh install shows no migration banner', async ({ page }) => {
+  await page.goto('/settings')
+  await expect(page.getByTestId('settings-form')).toBeVisible()
+  await expect(page.getByTestId('settings-banner-migration')).toHaveCount(0)
+})
+
+test('settings invalid url explains the expected shape and keeps save disabled', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill('http://127.0.0.1:3210')
+  await expect(page.getByTestId('settings-convex-url-error')).toHaveText('Use your deployment URL, like https://happy-animal-123.convex.cloud')
+  await expect(page.getByTestId('settings-save')).toBeDisabled()
+})
+
+test('settings unreachable deployment shows an error and saves nothing', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill('https://happy-animal-123.convex.cloud')
+  await page.getByTestId('settings-save').click()
+  await expect(page.getByTestId('settings-error')).toHaveText("This doesn't look like a Stuff Finder Convex deployment, check the URL and that you deployed the convex/ folder")
+  await expect(page.getByTestId('settings-save')).toBeEnabled()
+  await expect(page).toHaveURL(/\/settings$/u)
+})
+
+test('settings older schema asks to redeploy', async ({ page }) => {
+  await stubConvexQueries(page, 0)
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill('https://happy-animal-123.convex.cloud')
+  await page.getByTestId('settings-save').click()
+  await expect(page.getByTestId('settings-error')).toHaveText('This deployment runs an older schema, redeploy the convex/ folder from this repo')
+})
+
+test('settings saves a normalised url and goes home', async ({ page }) => {
+  await stubConvexQueries(page, 1)
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill(' https://happy-animal-123.convex.site/ ')
+  await page.getByTestId('settings-save').click()
+  await expect(page.getByTestId('home')).toBeVisible()
+  await page.goto('/settings')
+  await expect(page.getByTestId('settings-convex-url')).toHaveValue('https://happy-animal-123.convex.cloud')
+})

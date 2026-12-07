@@ -3,11 +3,11 @@ import { createRoot } from 'react-dom/client'
 import { toastError, toastInfo } from 'shuutils'
 import { App } from './app'
 import './assets/styles.css'
-import { loadFromDexie } from './db/db-init'
+import { loadFromDexie, openDatabase } from './db/db-init'
 import { migrateFromLocalStorage } from './db/db-migrate'
 import { getItems } from './utils/item.utils'
 import { logger } from './utils/logger.utils'
-import { state } from './utils/state.utils'
+import { appStatusAfterLoad, state } from './utils/state.utils'
 
 logger.info('app start')
 
@@ -20,9 +20,10 @@ if (root)
   )
 else logger.error('root not found')
 
+await openDatabase()
 await migrateFromLocalStorage()
 await loadFromDexie()
 const result = await getItems()
-state.status = result.ok ? 'ready' : 'settings-required'
+state.status = appStatusAfterLoad(result.ok)
 if (result.ok) toastInfo(result.value)
 else toastError(result.error)

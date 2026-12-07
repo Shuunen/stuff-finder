@@ -31,6 +31,7 @@ export function mockState(data: Partial<State> = {}) {
   return {
     credentials: { convexUrl: 'https://happy-animal-123.convex.cloud', wrap: 'wrapA' },
     display: 'list',
+    hasUpgradedToConvex: false,
     items: [] satisfies Item[],
     itemsTimestamp: Date.now(),
     sound: defaultSound,

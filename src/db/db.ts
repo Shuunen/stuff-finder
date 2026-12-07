@@ -1,5 +1,6 @@
 import { Dexie, type Table } from 'dexie'
 import type { Item } from '../types/item.types'
+import { logger } from '../utils/logger.utils'
 import { upgradeToConvex } from './db-upgrade'
 
 type MetaRecord = {
@@ -34,6 +35,12 @@ class StuffFinderDb extends Dexie {
         await upgradeToConvex(transaction.table('meta'))
       })
     this.items = this.table('itemsById')
+    // a newer release is opening the database in another tab: closing it here means this old tab never blocks that upgrade
+    this.on('versionchange', () => {
+      this.close({ disableAutoOpen: true })
+      logger.showError('Stuff Finder was updated in another tab, reload this page')
+      return false
+    })
   }
 }
 

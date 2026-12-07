@@ -1,10 +1,10 @@
 import { clone } from 'shuutils'
+import { mockSettingsForm } from './forms.mock'
 import { alignClipboard, createCheckboxField, createSelectField, createTextField, getFieldError, optionsToLabels, updateForm, validateForm } from './forms.utils'
-import { settingsForm } from './settings.utils'
 
 describe('forms.utils', () => {
   it('updateForm A should update form fields with valid values', () => {
-    const form = clone(settingsForm)
+    const form = clone(mockSettingsForm)
     const updatedFields = { convexUrl: 'https://new-animal-1.convex.cloud', wrap: 'newwrapkey' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
@@ -14,7 +14,7 @@ describe('forms.utils', () => {
   })
 
   it('updateForm B should skip invalid field keys', () => {
-    const form = clone(settingsForm)
+    const form = clone(mockSettingsForm)
     const updatedFields = { '': 'empty-key', nonExistentField: 'some-value' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
@@ -23,7 +23,7 @@ describe('forms.utils', () => {
   })
 
   it('updateForm C should skip invalid values', () => {
-    const form = clone(settingsForm)
+    const form = clone(mockSettingsForm)
     const updatedFields = { convexUrl: '' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
@@ -32,7 +32,7 @@ describe('forms.utils', () => {
   })
 
   it('updateForm D should update only existing fields', () => {
-    const form = clone(settingsForm)
+    const form = clone(mockSettingsForm)
     const updatedFields = { convexUrl: 'https://valid-animal-1.convex.cloud', nonExistentField: 'ignored-value' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
@@ -43,9 +43,9 @@ describe('forms.utils', () => {
 
   it('updateForm E should handle checkbox fields properly', () => {
     const formWithCheckbox = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        ...settingsForm.fields,
+        ...mockSettingsForm.fields,
         acceptTerms: createCheckboxField({ label: 'Accept Terms' }),
       },
     }
@@ -59,9 +59,9 @@ describe('forms.utils', () => {
 
   it('updateForm F should convert false string to boolean for checkbox', () => {
     const formWithCheckbox = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        ...settingsForm.fields,
+        ...mockSettingsForm.fields,
         acceptTerms: createCheckboxField({ label: 'Accept Terms', value: true }),
       },
     }
@@ -74,10 +74,10 @@ describe('forms.utils', () => {
 
   it('validateForm A invalid field value', () => {
     const form = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        ...settingsForm.fields,
-        convexUrl: { ...settingsForm.fields.convexUrl, value: 'azerty' },
+        ...mockSettingsForm.fields,
+        convexUrl: { ...mockSettingsForm.fields.convexUrl, value: 'azerty' },
       },
     }
     const { hasChanged, updatedForm } = validateForm(form)
@@ -89,10 +89,10 @@ describe('forms.utils', () => {
 
   it('validateForm B valid form', () => {
     const form = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        convexUrl: { ...settingsForm.fields.convexUrl, value: 'https://happy-animal-123.convex.cloud' },
-        wrap: { ...settingsForm.fields.wrap, value: 'somewrapkey' },
+        convexUrl: { ...mockSettingsForm.fields.convexUrl, value: 'https://happy-animal-123.convex.cloud' },
+        wrap: { ...mockSettingsForm.fields.wrap, value: 'somewrapkey' },
       },
     }
     const { hasChanged, updatedForm } = validateForm(form)
@@ -103,7 +103,7 @@ describe('forms.utils', () => {
   })
 
   it('validateForm C empty cases', () => {
-    const settingsFormAlternative = clone(settingsForm)
+    const settingsFormAlternative = clone(mockSettingsForm)
     settingsFormAlternative.fields.convexUrl.isRequired = false
     const form = {
       ...settingsFormAlternative,

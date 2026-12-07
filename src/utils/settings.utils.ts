@@ -1,26 +1,102 @@
-import { createTextField, type Form } from './forms.utils'
+import { Result } from 'shuutils'
+import { checkConvexUrl } from '../db/convex-client.utils'
+import { syncItemsToDb, syncSettingsToDb } from '../db/db-init'
 import { state } from './state.utils'
 
-export const convexUrlRegex = /^https:\/\/[a-z0-9-]+\.convex\.cloud$/u
+const convexUrlRegex = /^https:\/\/[a-z0-9-]+\.convex\.cloud$/u
 
-export const settingsForm = {
-  errorMessage: 'Convex deployment URL is required', // this is the default error message when the form is empty
-  fields: {
-    convexUrl: createTextField({
-      isRequired: true,
-      label: 'Convex deployment URL',
-      link: 'https://docs.convex.dev/production/hosting/',
-      regex: convexUrlRegex,
-      value: state.credentials.convexUrl,
-    }),
-    wrap: createTextField({
-      // optional, so an empty key is valid from the start
-      isValid: true,
-      label: 'WrapAPI key (optional, enables barcode suggestions)',
-      regex: /^\w*$/u,
-      value: state.credentials.wrap,
-    }),
-  },
-  isTouched: false,
-  isValid: false,
-} satisfies Form
+const wrapRegex = /^\w*$/u
+
+export const settingsCopy = {
+  checking: 'Checking...',
+  invalidUrl: 'Use your deployment URL, like https://happy-animal-123.convex.cloud',
+  invalidWrap: 'The WrapAPI key only holds letters, digits and underscores',
+  migration: 'Stuff Finder now stores your data in Convex. Paste your deployment URL to continue; your WrapAPI key was kept.',
+  offline: 'You are offline, connect to save the URL',
+  success: 'Connected to Convex',
+} as const
+
+/**
+ * Cleans a pasted deployment url: trims it, drops trailing slashes and turns the http actions host into the client one
+ * @param raw the url typed or pasted by the user
+ * @returns the normalised url, still to be validated
+ */
+export function normalizeConvexUrl(raw: string) {
+  return raw
+    .trim()
+    .replace(/\/+$/u, '')
+    .replace(/\.convex\.site$/u, '.convex.cloud')
+}
+
+/**
+ * Tells if a url has the shape of a Convex cloud deployment url, local dev urls are not accepted
+ * @param raw the url typed or pasted by the user
+ * @returns true when the normalised url is valid
+ */
+export function isConvexUrlValid(raw: string) {
+  return convexUrlRegex.test(normalizeConvexUrl(raw))
+}
+
+/**
+ * Gives the error to show under the url field while typing
+ * @param raw the url typed or pasted by the user
+ * @returns the error copy, empty when there is nothing to say
+ */
+export function convexUrlFieldError(raw: string) {
+  if (raw.trim() === '' || isConvexUrlValid(raw)) return ''
+  return settingsCopy.invalidUrl
+}
+
+type SaveSettingsDeps = Readonly<{
+  check: typeof checkConvexUrl
+  currentState: typeof state
+  isOnline: () => boolean
+  persistItems: typeof syncItemsToDb
+  persistSettings: typeof syncSettingsToDb
+}>
+
+const defaultDeps: SaveSettingsDeps = {
+  check: checkConvexUrl,
+  currentState: state,
+  isOnline: () => globalThis.navigator.onLine,
+  persistItems: syncItemsToDb,
+  persistSettings: syncSettingsToDb,
+}
+
+/**
+ * Checks and saves the settings, the deployment must answer with the expected schema before anything is stored
+ * @param input the raw field values
+ * @param input.convexUrl the deployment url, never logged
+ * @param input.wrap the optional WrapAPI key
+ * @param deps the dependencies, replaced in tests
+ * @returns the success copy, or an error copy for the user
+ */
+export async function saveSettings(input: Readonly<{ convexUrl: string; wrap: string }>, deps = defaultDeps) {
+  const convexUrl = normalizeConvexUrl(input.convexUrl)
+  const wrap = input.wrap.trim()
+  if (!convexUrlRegex.test(convexUrl)) return Result.error(settingsCopy.invalidUrl)
+  if (!wrapRegex.test(wrap)) return Result.error(settingsCopy.invalidWrap)
+  if (!deps.isOnline()) return Result.error(settingsCopy.offline)
+  const check = await deps.check(convexUrl)
+  if (!check.ok) return check
+  const { currentState } = deps
+  // another deployment holds other data, never show the previous one
+  if (convexUrl !== currentState.credentials.convexUrl) {
+    currentState.items = []
+    currentState.itemsTimestamp = 0
+    await deps.persistItems()
+  }
+  currentState.credentials = { convexUrl, wrap }
+  // the debounced sync would be lost by the reload that follows, so persist right now
+  await deps.persistSettings()
+  return Result.ok(settingsCopy.success)
+}
+
+/**
+ * Tells if the migration banner should be shown: the Convex upgrade ran on this browser and no url was saved since
+ * @param currentState the app state
+ * @returns true to show the banner
+ */
+export function shouldShowMigrationBanner(currentState = state) {
+  return currentState.hasUpgradedToConvex && currentState.credentials.convexUrl === ''
+}
