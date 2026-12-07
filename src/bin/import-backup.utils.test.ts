@@ -72,6 +72,12 @@ describe('import-backup.utils', () => {
     expect(result.value.url).toBe('https://other-animal-456.convex.cloud')
   })
 
+  it('parseOptions C bis ignores the separator pnpm passes through', () => {
+    const result = parseOptions(['--', ...requiredArgs])
+    invariant(result.ok, 'options should parse')
+    expect(result.value.items).toBe('backup/items.json')
+  })
+
   it('parseOptions D help needs nothing else', () => {
     const result = parseOptions(['--help'])
     invariant(result.ok, 'options should parse')

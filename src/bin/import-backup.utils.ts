@@ -132,7 +132,8 @@ function readArgs(argv: string[]) {
  * @returns the options, or what is wrong and how to fix it
  */
 export function parseOptions(argv: string[], env: Record<string, string | undefined> = {}) {
-  const parsed = readArgs(argv)
+  // pnpm passes the `--` of `pnpm run import:backup -- --items ...` through, it is not an option
+  const parsed = readArgs(argv[0] === '--' ? argv.slice(1) : argv)
   if (!parsed.ok) return Result.error(`${parsed.error}, run with --help to see the options`)
   const { values } = parsed.value
   const options: ImportOptions = { files: values.files ?? '', isApply: values.apply, isHelp: values.help, items: values.items ?? '', out: values.out, pictures: values.pictures ?? '', url: (values.url ?? env.CONVEX_URL ?? '').trim() }

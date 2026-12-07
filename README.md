@@ -43,13 +43,13 @@ The backup is the Appwrite items json, the bucket files json and a folder with t
 
 ```bash
 # 1. dry run : writes import-report.json (unresolved photos, invalid items, duplicated references or barcodes)
-pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
+pnpm run import:backup --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
 # 2. uploads the photos and writes items.jsonl, refused while the report lists issues, safe to re-run after an interruption
-pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud --apply
+pnpm run import:backup --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud --apply
 # 3. ingest once
 npx convex import --prod --table items --append items.jsonl
 # 4. dry run again : the parity check compares the backup and the deployment
-pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
+pnpm run import:backup --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
 ```
 
 `CONVEX_URL` can replace `--url`, `--out <dir>` changes where the files are written (never inside the backup folder). Sample `--help` :
