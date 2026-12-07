@@ -17,7 +17,7 @@ vi.mock('fuse.js/basic', () => {
       this.items = items
     }
     public search() {
-      void this.items
+      if (this.items.length === 0) return []
       return [{ item: { id: '1', name: 'Test Item 1' } }, { item: { id: '2', name: 'Test Item 2' } }]
     }
   }
