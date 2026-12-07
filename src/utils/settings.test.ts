@@ -1,8 +1,7 @@
 import { Result } from 'shuutils'
 import type { checkConvexUrl } from '../db/convex-client.utils'
 import { mockItem, mockState } from './mock.utils'
-import { convexUrlFieldError, isConvexUrlValid, normalizeConvexUrl, saveSettings, settingsCopy, shouldShowMigrationBanner } from './settings.utils'
-import { state } from './state.utils'
+import { convexUrlFieldError, isConvexUrlValid, normalizeConvexUrl, saveSettings, settingsCopy } from './settings.utils'
 
 const deploymentUrl = 'https://happy-animal-123.convex.cloud'
 
@@ -112,15 +111,5 @@ describe('settings.utils', () => {
     const result = await saveSettings({ convexUrl: deploymentUrl, wrap: '' })
     expect(result).toStrictEqual(Result.error(settingsCopy.offline))
     onlineSpy.mockRestore()
-  })
-
-  it('shouldShowMigrationBanner A only after the upgrade and while no url is saved', () => {
-    expect(shouldShowMigrationBanner(mockState({ credentials: { convexUrl: '', wrap: 'wrapA' }, hasUpgradedToConvex: true }))).toBe(true)
-    expect(shouldShowMigrationBanner(mockState({ hasUpgradedToConvex: true }))).toBe(false)
-    expect(shouldShowMigrationBanner(mockState({ credentials: { convexUrl: '', wrap: '' } }))).toBe(false)
-  })
-
-  it('shouldShowMigrationBanner B uses the global state by default', () => {
-    expect(shouldShowMigrationBanner()).toBe(state.hasUpgradedToConvex)
   })
 })

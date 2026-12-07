@@ -4,7 +4,6 @@ import { mockItem, mockState } from '../utils/mock.utils'
 import { state } from '../utils/state.utils'
 import { db } from './db'
 import { loadFromDexie, openDatabase, syncItemsToDb, syncSettingsToDb } from './db-init'
-import { convexUpgradeKey } from './db-upgrade'
 
 function mockDatabase(openResults: boolean[]) {
   const open = vi.fn<() => Promise<unknown>>(async () => {
@@ -28,7 +27,6 @@ describe('db-init', () => {
     state.items = []
     state.itemsTimestamp = 0
     state.theme = defaults.theme
-    state.hasUpgradedToConvex = false
   })
 
   describe('loadFromDexie', () => {
@@ -68,20 +66,6 @@ describe('db-init', () => {
       expect(state.credentials).toStrictEqual(credentials)
       expect(state.display).toBe(display)
       expect(state.theme).toBe(theme)
-    })
-  })
-
-  describe('loadFromDexie upgrade flag', () => {
-    it('A reads the Convex upgrade flag', async () => {
-      await db.meta.put({ key: convexUpgradeKey, value: true })
-      await loadFromDexie()
-      expect(state.hasUpgradedToConvex).toBe(true)
-    })
-
-    it('B no flag means no upgrade ran', async () => {
-      state.hasUpgradedToConvex = true
-      await loadFromDexie()
-      expect(state.hasUpgradedToConvex).toBe(false)
     })
   })
 

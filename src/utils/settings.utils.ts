@@ -11,7 +11,6 @@ export const settingsCopy = {
   checking: 'Checking...',
   invalidUrl: 'Use your deployment URL, like https://happy-animal-123.convex.cloud',
   invalidWrap: 'The WrapAPI key only holds letters, digits and underscores',
-  migration: 'Stuff Finder now stores your data in Convex. Paste your deployment URL to continue; your WrapAPI key was kept.',
   offline: 'You are offline, connect to save the URL',
   success: 'Connected to Convex',
 } as const
@@ -90,13 +89,4 @@ export async function saveSettings(input: Readonly<{ convexUrl: string; wrap: st
   // the debounced sync would be lost by the reload that follows, so persist right now
   await deps.persistSettings()
   return Result.ok(settingsCopy.success)
-}
-
-/**
- * Tells if the migration banner should be shown: the Convex upgrade ran on this browser and no url was saved since
- * @param currentState the app state
- * @returns true to show the banner
- */
-export function shouldShowMigrationBanner(currentState = state) {
-  return currentState.hasUpgradedToConvex && currentState.credentials.convexUrl === ''
 }

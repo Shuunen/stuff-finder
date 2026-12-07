@@ -1,6 +1,6 @@
 import type { Table } from 'dexie'
 import { logger } from '../utils/logger.utils'
-import { convexUpgradeKey, upgradeToConvex } from './db-upgrade'
+import { upgradeToConvex } from './db-upgrade'
 
 function mockMeta(entries: Record<string, unknown>) {
   const store = new Map(Object.entries(entries))
@@ -33,7 +33,6 @@ describe('db-upgrade', () => {
     expect(store.get('credentials')).toStrictEqual({ convexUrl: '', wrap: 'wrap-key' })
     expect(store.has('itemsTimestamp')).toBe(false)
     expect(store.get('display')).toBe('list')
-    expect(store.get(convexUpgradeKey)).toBe(true)
   })
 
   it('upgradeToConvex B without previous credentials', async () => {

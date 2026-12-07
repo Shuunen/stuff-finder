@@ -10,7 +10,6 @@ describe('state', () => {
           "wrap": "",
         },
         "display": "card",
-        "hasUpgradedToConvex": false,
         "items": [],
         "itemsTimestamp": 0,
         "sound": "",

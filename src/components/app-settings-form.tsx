@@ -11,20 +11,16 @@ function goHomeAndReload() {
 
 function useSettingsForm() {
   const [convexUrl, setConvexUrl] = useState(state.credentials.convexUrl)
-  const [wrap, setWrap] = useState(state.credentials.wrap)
   const [isChecking, setIsChecking] = useState(false)
   const [error, setError] = useState('')
   const onConvexUrlChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
     setConvexUrl(event.target.value)
     setError('')
   }, [])
-  const onWrapChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    setWrap(event.target.value)
-    setError('')
-  }, [])
   const save = useCallback(async () => {
     setIsChecking(true)
-    const result = await saveSettings({ convexUrl, wrap })
+    // the WrapAPI field is hidden while barcode suggestions are unused, the stored key is kept as-is
+    const result = await saveSettings({ convexUrl, wrap: state.credentials.wrap })
     if (result.ok) {
       logger.showSuccess(result.value)
       goHomeAndReload()
@@ -34,7 +30,7 @@ function useSettingsForm() {
     logger.warn('saveSettings failed', result.error)
     setError(result.error)
     setIsChecking(false)
-  }, [convexUrl, wrap])
+  }, [convexUrl])
   const onSubmit = useCallback(
     (event: SubmitEvent<HTMLFormElement>) => {
       event.preventDefault()
@@ -42,11 +38,11 @@ function useSettingsForm() {
     },
     [save],
   )
-  return { canSave: isConvexUrlValid(convexUrl) && !isChecking, convexUrl, error, fieldError: convexUrlFieldError(convexUrl), isChecking, onConvexUrlChange, onSubmit, onWrapChange, wrap }
+  return { canSave: isConvexUrlValid(convexUrl) && !isChecking, convexUrl, error, fieldError: convexUrlFieldError(convexUrl), isChecking, onConvexUrlChange, onSubmit }
 }
 
 export function AppSettingsForm() {
-  const { canSave, convexUrl, error, fieldError, isChecking, onConvexUrlChange, onSubmit, onWrapChange, wrap } = useSettingsForm()
+  const { canSave, convexUrl, error, fieldError, isChecking, onConvexUrlChange, onSubmit } = useSettingsForm()
   return (
     <form autoComplete="off" className="flex flex-col gap-6 md:min-w-176" data-testid="settings-form" noValidate onSubmit={onSubmit} spellCheck={false}>
       <TextField
@@ -64,7 +60,6 @@ export function AppSettingsForm() {
           {fieldError}
         </p>
       )}
-      <TextField label="WrapAPI key (optional, enables barcode suggestions)" onChange={onWrapChange} slotProps={{ htmlInput: { 'data-testid': 'settings-wrap' } }} value={wrap} variant="standard" />
       <div className="flex flex-col items-center gap-2">
         {error !== '' && (
           <p className="text-center text-primary" data-testid="settings-error" role="alert">

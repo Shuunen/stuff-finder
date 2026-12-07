@@ -613,19 +613,11 @@ async function stubConvexQueries(page: Page, schemaVersion: number) {
   })
 }
 
-test('settings upgrade from Appwrite shows the migration banner and keeps the WrapAPI key', async ({ page }) => {
+test('settings upgrade from Appwrite asks for the deployment url', async ({ page }) => {
   await seedAppwriteDatabase(page)
   await page.goto('/settings')
-  await expect(page.getByTestId('settings-banner-migration')).toContainText('Stuff Finder now stores your data in Convex')
-  await expect(page.getByTestId('settings-wrap')).toHaveValue('wrapKey')
   await expect(page.getByTestId('settings-convex-url')).toHaveValue('')
   await expect(page.getByTestId('settings-save')).toBeDisabled()
-})
-
-test('settings fresh install shows no migration banner', async ({ page }) => {
-  await page.goto('/settings')
-  await expect(page.getByTestId('settings-form')).toBeVisible()
-  await expect(page.getByTestId('settings-banner-migration')).toHaveCount(0)
 })
 
 test('settings invalid url explains the expected shape and keeps save disabled', async ({ page }) => {

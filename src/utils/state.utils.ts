@@ -27,8 +27,6 @@ const defaultDisplay: Display = isBrowserEnvironment() && globalThis.screen.widt
 export const { state, watchState } = createState({
   credentials: defaultCredentials,
   display: defaultDisplay,
-  /** true when this browser cache was upgraded from the Appwrite backend, drives the Settings migration banner */
-  hasUpgradedToConvex: false,
   items: [] as Item[],
   /** timestamp of the last time items were fetched, in milliseconds */
   itemsTimestamp: 0,
