@@ -8,13 +8,25 @@ import { navigate } from './navigation.utils'
 
 /* v8 ignore start */
 
+let wasSettingsRequired = false
+
+/**
+ * Remember that the app waited for a deployment url, only then leaving Settings once the app is ready makes sense
+ * @param status the new status
+ */
+function trackSettingsRequired(status: AppStatus) {
+  if (status === 'settings-required') wasSettingsRequired = true
+}
+
 /**
  * Handle the status change
  * @param status the new status
  */
 function onStatusChangeSync(status: AppStatus) {
   if (isTestEnvironment()) return
-  if (status === 'ready' && document.location.pathname.includes('/settings')) navigate('/')
+  if (status !== 'ready' || !wasSettingsRequired) return
+  wasSettingsRequired = false
+  if (document.location.pathname.includes('/settings')) navigate('/')
 }
 
 const laptopWidth = 1500
@@ -40,6 +52,7 @@ const statusDelay = 300
 const onStatusChange = debounce(onStatusChangeSync, statusDelay)
 
 watchState('status', () => {
+  trackSettingsRequired(state.status)
   onStatusChange(state.status)
 })
 
