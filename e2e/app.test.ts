@@ -1,4 +1,5 @@
 import { expect, type Page, type Route, test } from '@playwright/test'
+import { invariant } from 'es-toolkit'
 
 async function stubPrint(page: Page) {
   await page.addInitScript(() => {
@@ -687,4 +688,135 @@ test('items first load on an empty cache shows the loader', async ({ page }) => 
   await expect(page.getByTestId('app-loader-label')).toHaveText('Loading your items...')
   await Promise.all(pending.map(route => route.fulfill({ body: JSON.stringify({ logLines: [], status: 'success', value: [] }), contentType: 'application/json', status: 200 })))
   await expect(page.getByTestId('app-loader-label')).toHaveCount(0)
+})
+
+// a 1x1 transparent png
+const pngBytes = globalThis.Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64')
+
+type ConvexStub = Readonly<{ error?: Record<string, string>; value?: unknown }>
+
+type ConvexCall = { args: Record<string, unknown>; path: string }
+
+/**
+ * Answers the Convex queries and mutations in its wire format, an unstubbed function fails like an unreachable deployment
+ * @param page the page
+ * @param stubs the answer of each function, like `items:create`
+ * @returns the calls received, in order
+ */
+async function stubConvexApi(page: Page, stubs: Record<string, ConvexStub>) {
+  const calls: ConvexCall[] = []
+  await page.route(/\.convex\.cloud\/api\/(?:query|mutation)$/u, route => {
+    const { args, path } = route.request().postDataJSON() as { args: Record<string, unknown>[]; path: string }
+    calls.push({ args: args[0] ?? {}, path })
+    const stub = stubs[path]
+    if (stub === undefined) return route.abort()
+    if (stub.error !== undefined) return route.fulfill({ body: JSON.stringify({ errorData: stub.error, errorMessage: 'stubbed error', logLines: [], status: 'error' }), contentType: 'application/json', status: 200 })
+    // a function returning nothing answers a null value, which JSON.stringify cannot write from undefined
+    const body = stub.value === undefined ? '{"logLines":[],"status":"success","value":null}' : JSON.stringify({ logLines: [], status: 'success', value: stub.value })
+    return route.fulfill({ body, contentType: 'application/json', status: 200 })
+  })
+  return calls
+}
+
+function itemDoc(item: Item) {
+  const { id, ...fields } = item
+  return { ...fields, _creationTime: 1, _id: id, updatedAt: item.createdAt }
+}
+
+// the form applies a change 100 ms after the last keystroke, a quicker next field would drop this one
+const formUpdateDelayMs = 200
+
+async function fillItemField(page: Page, field: string, value: string) {
+  await page.getByTestId(`app-form-field-${field}`).locator('input').fill(value)
+  await page.waitForTimeout(formUpdateDelayMs)
+}
+
+test('item edit saves through the Convex update mutation', async ({ page }) => {
+  await seedDatabase(page)
+  const [macbook] = SAMPLE_ITEMS
+  invariant(macbook, 'the sample items hold a macbook')
+  const calls = await stubConvexApi(page, { 'items:getByReference': { value: itemDoc({ ...macbook, name: 'MacBook Pro M3' }) }, 'items:update': {} })
+  await page.goto('/item/details/MBP-M3-2023')
+  await page.getByTestId('app-button-edit').click()
+  await fillItemField(page, 'name', 'MacBook Pro M3')
+  await page.getByTestId('app-button-submit').click()
+  // a saved edit goes back to the details, which show the item returned by the backend
+  await expect(page.getByTestId('app-item-details')).toContainText('MacBook Pro M3')
+  const update = calls.find(call => call.path === 'items:update')
+  expect(update?.args).toMatchObject({ id: 'item-001', name: 'MacBook Pro M3', reference: 'MBP-M3-2023' })
+})
+
+test('item add uploads the photo then creates the item', async ({ page }) => {
+  await seedDatabase(page)
+  const labelMaker = SAMPLE_ITEMS.at(-1)
+  invariant(labelMaker, 'the sample items hold a label maker')
+  const created = { ...labelMaker, id: 'item-new', name: 'Soldering iron', photos: [{ ref: 'kg2new', url: 'https://happy-animal-123.convex.cloud/api/storage/kg2new' }], reference: 'SOLDER-01' }
+  const calls = await stubConvexApi(page, {
+    'items:create': { value: 'item-new' },
+    'items:getByReference': { value: itemDoc(created) },
+    'photos:generateUploadUrl': { value: 'https://happy-animal-123.convex.cloud/api/storage/upload?token=abc' },
+  })
+  await page.route('https://shop.example/iron.png', route => route.fulfill({ body: pngBytes, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, status: 200 }))
+  await page.route('https://happy-animal-123.convex.cloud/api/storage/upload?token=abc', route => route.fulfill({ body: '{"storageId":"kg2new"}', contentType: 'application/json', status: 200 }))
+  await page.route('https://happy-animal-123.convex.cloud/api/storage/kg2new', route => route.fulfill({ body: pngBytes, contentType: 'image/png', status: 200 }))
+  await page.goto('/item/add')
+  await fillItemField(page, 'name', 'Soldering iron')
+  await fillItemField(page, 'reference', 'SOLDER-01')
+  await fillItemField(page, 'photo', 'https://shop.example/iron.png')
+  await page.getByTestId('app-button-submit').click()
+  await expect(page).toHaveURL(/\/item\/print\/SOLDER-01/u)
+  const create = calls.find(call => call.path === 'items:create')
+  expect(create?.args).toMatchObject({ name: 'Soldering iron', photos: ['kg2new'], reference: 'SOLDER-01' })
+})
+
+test('item add refused by the backend keeps the form and explains why', async ({ page }) => {
+  await seedDatabase(page)
+  await stubConvexApi(page, { 'items:create': { error: { code: 'REFERENCE_EXISTS', value: 'solder-01' } } })
+  await page.goto('/item/add')
+  await fillItemField(page, 'name', 'Soldering iron')
+  await fillItemField(page, 'reference', 'SOLDER-01')
+  await page.getByTestId('app-button-submit').click()
+  await expect(page.locator('.shu-toast').filter({ hasText: 'Another item already uses this reference' })).toBeVisible()
+  await expect(page).toHaveURL(/\/item\/add/u)
+  await expect(page.getByTestId('app-form-field-name').locator('input')).toHaveValue('Soldering iron')
+})
+
+test('item details shows a photo served by Convex storage', async ({ page }) => {
+  const [macbook] = SAMPLE_ITEMS
+  invariant(macbook, 'the sample items hold a macbook')
+  await seedDatabase(page, [{ ...macbook, photos: [{ ref: 'kg2abc', url: 'https://happy-animal-123.convex.cloud/api/storage/kg2abc' }] }])
+  await page.route('https://happy-animal-123.convex.cloud/api/storage/kg2abc', route => route.fulfill({ body: pngBytes, contentType: 'image/png', status: 200 }))
+  await page.goto('/item/details/MBP-M3-2023')
+  const image = page.getByTestId('item-detail-image')
+  await expect(image).toHaveAttribute('src', 'https://happy-animal-123.convex.cloud/api/storage/kg2abc')
+  await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+})
+
+test('settings deployment answering 500 is reported as unreachable', async ({ page }) => {
+  await page.route('https://*.convex.cloud/api/query', route => route.fulfill({ body: 'Internal Server Error', status: 500 }))
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill('https://happy-animal-123.convex.cloud')
+  await page.getByTestId('settings-save').click()
+  await expect(page.getByTestId('settings-error')).toHaveText("This doesn't look like a Stuff Finder Convex deployment, check the URL and that you deployed the convex/ folder")
+})
+
+test('settings deployment throwing a ConvexError is reported as unreachable', async ({ page }) => {
+  await stubConvexApi(page, { 'items:health': { error: { code: 'UNEXPECTED' } } })
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill('https://happy-animal-123.convex.cloud')
+  await page.getByTestId('settings-save').click()
+  await expect(page.getByTestId('settings-error')).toHaveText("This doesn't look like a Stuff Finder Convex deployment, check the URL and that you deployed the convex/ folder")
+})
+
+test('settings deployment that never answers times out after 10 seconds', async ({ page }) => {
+  await page.clock.install()
+  // the request is left pending, like a deployment that never answers
+  await page.route('https://*.convex.cloud/api/query', () => undefined)
+  await page.goto('/settings')
+  await page.getByTestId('settings-convex-url').fill('https://happy-animal-123.convex.cloud')
+  await page.getByTestId('settings-save').click()
+  await expect(page.getByTestId('settings-save')).toContainText('Checking...')
+  await page.clock.fastForward(10_000)
+  await expect(page.getByTestId('settings-error')).toHaveText("This doesn't look like a Stuff Finder Convex deployment, check the URL and that you deployed the convex/ folder")
+  await expect(page.getByTestId('settings-save')).toContainText('Save')
 })

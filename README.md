@@ -24,8 +24,65 @@ _Add an item, print its sticky label, then find it from any screen or by scannin
 - Add, edit, print (labels with QR code) and browse items, in list or grid view
 - Box page to browse the items of a box drawer by drawer, and recently added/updated items on the home page
 - Offline-first PWA : items are cached in IndexedDB (Dexie) and the app works without network
-- Backend on [Appwrite](https://appwrite.io), fuzzy search with [Fuse.js](https://fusejs.io)
+- Backend on [Convex](https://convex.dev) (database and photo storage), fuzzy search with [Fuse.js](https://fusejs.io)
 - Metrics page to get an overview of your inventory
+
+## Backend : Convex
+
+> **Security notice** : there is no login. Anyone who knows your deployment URL can read, change and delete your items, and `photos:generateUploadUrl` is public, so anyone with the URL can also fill your storage quota. Keep the URL private. Self-hosted Convex is not supported : the Settings page only accepts `https://<name>.convex.cloud` URLs.
+
+### Quickstart
+
+1. Deploy the backend from this repo : `npx convex deploy` (first time : `npx convex dev` to log in and create the project), then note the deployment URL, like `https://happy-animal-123.convex.cloud`.
+2. Optional, to bring items from the old Appwrite backend, run the import (see below).
+3. Open the app, go to Settings, paste the deployment URL and save. The WrapAPI key is optional and only enables barcode suggestions.
+
+### Import from an Appwrite backup
+
+The backup is the Appwrite items json, the bucket files json and a folder with the downloaded photos. The script never modifies the backup and never prints the deployment URL, only its name.
+
+```bash
+# 1. dry run : writes import-report.json (unresolved photos, invalid items, duplicated references or barcodes)
+pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
+# 2. uploads the photos and writes items.jsonl, refused while the report lists issues, safe to re-run after an interruption
+pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud --apply
+# 3. ingest once
+npx convex import --table items --append items.jsonl
+# 4. dry run again : the parity check compares the backup and the deployment
+pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
+```
+
+`CONVEX_URL` can replace `--url`, `--out <dir>` changes where the files are written (never inside the backup folder). Sample `--help` :
+
+```text
+Imports the Appwrite backup into a Convex deployment, dry run by default
+
+Usage: node src/bin/import-backup.ts --items <file> --files <file> --pictures <dir> [--url <url>] [--apply] [--out <dir>]
+```
+
+### Troubleshooting
+
+- **"This doesn't look like a Stuff Finder Convex deployment"** : check that the URL ends with `.convex.cloud` (a `.convex.site` URL is fixed automatically) and that the `convex/` folder of this repo is deployed.
+- **"This deployment runs an older schema"** : redeploy the `convex/` folder from this repo. **"newer schema"** : update the app.
+- **The default image is shown instead of a photo** : the photo file is missing from the deployment storage, the Convex logs show a `photo not found` warning with the item id.
+- **The parity check lists items imported more than once** : run `npx convex run items:dedupeByLegacyId`, it keeps the oldest copy and removes the photos no item uses any more.
+- **"Could not load items"** : the cached items stay usable, use the Retry button once online or check the URL in Settings.
+
+### Backup
+
+`npx convex export --include-file-storage --path stuff-finder-backup.zip` saves the items and the photos. The "Download items" button in Settings exports the items only, without photo URLs.
+
+### Rollback
+
+Redeploy the previous release, then clear the site data in the browser (the Convex release upgrades the local database, the previous release cannot open it). The Appwrite data is never modified by the migration, but it stays current only until the first item is added or edited in Convex.
+
+### Free tier
+
+Convex's free plan limits storage, bandwidth and function calls; check the current numbers on [convex.dev/pricing](https://www.convex.dev/pricing) and the usage page of the dashboard, photos are the biggest part.
+
+### Updating Convex
+
+Bump `convex` and regenerate `convex/_generated` in the same commit : `pnpm up convex convex-test`, then `npx convex dev --once` and commit `convex/_generated`. When the backend contract changes, bump `schemaVersion` in `convex/helpers.ts` and `expectedSchemaVersion` in `src/db/convex-client.utils.ts` together.
 
 ## Development
 
@@ -33,6 +90,7 @@ _Add an item, print its sticky label, then find it from any screen or by scannin
 pnpm install
 pnpm dev      # start the vite dev server
 pnpm check    # types, format, lint, build, unit & e2e tests
+pnpm convex:dev  # run the Convex backend in dev mode
 ```
 
 ## Build sizes
@@ -63,7 +121,7 @@ Tooling benchmarks are tracked in [docs/benchmarks.md](docs/benchmarks.md).
 - [Oxc](https://oxc.rs) : a lovely super-fast collection of JavaScript tools written in Rust
 - [Oxlint](https://oxc.rs/docs/guide/usage/linter.html) : super fast linter to find & fix problems
 - [Oxfmt](https://oxc.rs/docs/guide/usage/formatter.html) : super fast formatter
-- [Appwrite](https://appwrite.io) : open source backend for storing the items
+- [Convex](https://convex.dev) : reactive backend storing the items and their photos
 - [Dexie](https://dexie.org) : minimal IndexedDB wrapper for offline-first storage
 - [Eye icon](https://www.iconfinder.com/icons/5925640/eye_no_view_icon) by IconPai
 - [Favicon.io](https://favicon.io/favicon-generator/?t=SF&ff=Istok+Web&fs=110&fc=%23FFF&b=rounded&bc=%23e04a2b) : handy favicon generator

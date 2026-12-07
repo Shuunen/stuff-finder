@@ -5,7 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import { cspNonce } from './src/plugins/csp-nonce.ts'
 
-const imagesCacheMaxEntries = 500
+// opaque responses take about 7 MB of quota each in Chrome until Convex storage is confirmed to send CORS headers
+const imagesCacheMaxEntries = 200
 const imagesCacheMaxAgeSeconds = 2_592_000 // 30 days
 const externalCacheMaxEntries = 200
 const externalCacheMaxAgeSeconds = 86_400 // 1 day

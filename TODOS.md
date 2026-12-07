@@ -11,7 +11,12 @@
 - dual UI framework: MUI + Tailwind coexist with significant bundle weight and two different styling mental models
 - `logger` bridges Item UI, Item Management, Forms, Search, Metrics, and Routing (betweenness 0.033) — suggests insufficient error boundaries or logging used as poor-man's observability
 - `state` is the real architectural spine (betweenness 0.029), bridging every major module — single point of coupling, hard to test in isolation and fragile under concurrent updates
-- `Item Management & CRUD` community has very low cohesion (0.05): Appwrite CRUD, item form lifecycle, location constants, and add/edit page logic are all mixed; split into focused modules
+- `Item Management & CRUD` community has very low cohesion (0.05): backend CRUD, item form lifecycle, location constants, and add/edit page logic are all mixed; split into focused modules
+- Convex: shared-secret token for mutations, today anyone with the deployment URL can write (see the README security notice)
+- Convex: realtime subscriptions instead of fetching `items:list` when the local cache is older than a minute
+- Convex: paginate `items:list` past ~3000 items, the list and the unused photo cleanup scan the whole table
+- Convex: conflict check on `items:update` (`expectedUpdatedAt`), today the last save wins
+- Convex: check in Chrome DevTools whether storage URLs send CORS headers; if yes, use `<img crossOrigin="anonymous">` and cache only status 200 in the `convex-images` workbox cache (today `[0, 200]` with 200 entries)
 
 ## Completed
 
