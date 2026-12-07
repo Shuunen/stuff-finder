@@ -1,4 +1,4 @@
-import { expect, type Page, test } from '@playwright/test'
+import { expect, type Page, type Route, test } from '@playwright/test'
 
 async function stubPrint(page: Page) {
   await page.addInitScript(() => {
@@ -659,4 +659,32 @@ test('settings saves a normalised url and goes home', async ({ page }) => {
   await expect(page.getByTestId('home')).toBeVisible()
   await page.goto('/settings')
   await expect(page.getByTestId('settings-convex-url')).toHaveValue('https://happy-animal-123.convex.cloud')
+})
+
+test('items failed load shows a retry that loads the items', async ({ page }) => {
+  await seedDatabase(page, [])
+  await page.goto('/')
+  await expect(page.getByTestId('items-failed')).toContainText('Could not load items, check your connection or Settings')
+  await stubConvexQueries(page, 1)
+  await page.getByTestId('items-retry').click()
+  await expect(page.getByTestId('items-failed')).toHaveCount(0)
+})
+
+test('items failed load links to the settings', async ({ page }) => {
+  await seedDatabase(page, [])
+  await page.goto('/')
+  await page.getByTestId('items-settings').click()
+  await expect(page.getByTestId('page-settings')).toBeVisible()
+})
+
+test('items first load on an empty cache shows the loader', async ({ page }) => {
+  const pending: Route[] = []
+  await page.route('https://*.convex.cloud/api/query', route => {
+    pending.push(route)
+  })
+  await seedDatabase(page, [])
+  await page.goto('/')
+  await expect(page.getByTestId('app-loader-label')).toHaveText('Loading your items...')
+  await Promise.all(pending.map(route => route.fulfill({ body: JSON.stringify({ logLines: [], status: 'success', value: [] }), contentType: 'application/json', status: 200 })))
+  await expect(page.getByTestId('app-loader-label')).toHaveCount(0)
 })
