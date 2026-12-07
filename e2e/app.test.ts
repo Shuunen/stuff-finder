@@ -589,8 +589,8 @@ test('highlight switch toggles checked state when clicked', async ({ page }) => 
   await stubPrint(page)
   await seedDatabase(page)
   await page.goto('/item/print/MBP-M3-2023')
-  // the page auto-prints on load then updates the item, wait for that to finish before interacting
-  await expect(page.locator('.shu-toast')).toBeAttached()
+  // the page auto-prints on load then updates the item, wait for that update toast, not the earlier items load one
+  await expect(page.locator('.shu-toast', { hasText: 'item as printed' })).toBeAttached()
   const switchInput = page.getByTestId('highlight-switch').locator('input[type="checkbox"]')
   await expect(switchInput).not.toBeChecked()
   await switchInput.click({ force: true })
