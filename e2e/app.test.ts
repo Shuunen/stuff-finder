@@ -814,7 +814,10 @@ test('settings deployment that never answers times out after 10 seconds', async 
   await page.route('https://*.convex.cloud/api/query', () => undefined)
   await page.goto('/settings')
   await page.getByTestId('settings-convex-url').fill('https://happy-animal-123.convex.cloud')
+  // the timeout starts right before the request, so the clock moves only once the request is sent
+  const requested = page.waitForRequest(/\.convex\.cloud\/api\/query$/u)
   await page.getByTestId('settings-save').click()
+  await requested
   await expect(page.getByTestId('settings-save')).toContainText('Checking...')
   await page.clock.fastForward(10_000)
   await expect(page.getByTestId('settings-error')).toHaveText("This doesn't look like a Stuff Finder Convex deployment, check the URL and that you deployed the convex/ folder")
