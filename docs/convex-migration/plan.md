@@ -112,7 +112,7 @@ Tests: `convex-test` with what-now's vitest setup, 100% coverage. The implemente
 
 ### 4. Dexie v2
 
-- `version(2).upgrade()` (logic in `db-migrate.ts` so it is unit-tested; `db.ts` is excluded from coverage): clears `items`, deletes `itemsTimestamp`, rewrites `credentials` to `{ wrap }`, keeps `display` and `theme`. Stores are unchanged.
+- `version(2).upgrade()` (logic in `db-upgrade.ts` so it is unit-tested; `db.ts` is excluded from coverage): leaves the old `items` table empty (the cache moves to the new `itemsById` table), deletes `itemsTimestamp`, rewrites `credentials` to `{ convexUrl: '', wrap }`, keeps `display` and `theme`.
 - A failed upgrade deletes and recreates the DB once, with `logger.error`, and falls back to an empty cache.
 - `db.ts` closes the DB on `versionchange` so an old tab never blocks the upgrade.
 - A v2 database cannot be opened by the v1 release: the README says an app rollback needs "clear site data".
