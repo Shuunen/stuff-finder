@@ -13,9 +13,10 @@ export function AppItemsStatus() {
   const [view, setView] = useState(() => itemsLoadView(state.status, state.items.length))
   const [isRetrying, setIsRetrying] = useState(false)
   useEffect(() => {
-    watchState(['status', 'items'], () => {
-      setView(itemsLoadView(state.status, state.items.length))
-    })
+    const sync = () => setView(itemsLoadView(state.status, state.items.length))
+    watchState(['status', 'items'], sync)
+    // the first load can end between the first render and this effect, that change would be missed without this sync
+    sync()
   }, [])
   const retry = useCallback(async () => {
     setIsRetrying(true)
