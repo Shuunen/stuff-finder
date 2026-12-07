@@ -11,3 +11,5 @@ playwright-report
 test-results
 tsconfig.tsbuildinfo
 backup
+
+.env.local
