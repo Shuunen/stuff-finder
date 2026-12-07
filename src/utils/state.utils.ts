@@ -8,14 +8,25 @@ import { navigate } from './navigation.utils'
 
 /* v8 ignore start */
 
+let wasSettingsRequired = false
+
+/**
+ * Remember that the app waited for a deployment url, only then leaving Settings once the app is ready makes sense
+ * @param status the new status
+ */
+function trackSettingsRequired(status: AppStatus) {
+  if (status === 'settings-required') wasSettingsRequired = true
+}
+
 /**
  * Handle the status change
  * @param status the new status
  */
 function onStatusChangeSync(status: AppStatus) {
   if (isTestEnvironment()) return
-  if (status === 'settings-required') navigate('/settings')
-  if (status === 'ready' && document.location.pathname.includes('/settings')) navigate('/')
+  if (status !== 'ready' || !wasSettingsRequired) return
+  wasSettingsRequired = false
+  if (document.location.pathname.includes('/settings')) navigate('/')
 }
 
 const laptopWidth = 1500
@@ -41,7 +52,20 @@ const statusDelay = 300
 const onStatusChange = debounce(onStatusChangeSync, statusDelay)
 
 watchState('status', () => {
+  trackSettingsRequired(state.status)
   onStatusChange(state.status)
 })
 
 export type State = typeof state
+
+/**
+ * Gives the app status once the first items load is done
+ * @param isLoaded true when the items were loaded or are fresh enough
+ * @param currentState the app state
+ * @returns ready, settings-required when no deployment url is set, else failed while the cached items stay visible
+ */
+export function appStatusAfterLoad(isLoaded: boolean, currentState = state): AppStatus {
+  if (isLoaded) return 'ready'
+  if (currentState.credentials.convexUrl === '') return 'settings-required'
+  return 'failed'
+}

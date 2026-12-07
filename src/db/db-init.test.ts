@@ -1,8 +1,21 @@
 import 'fake-indexeddb/auto'
+import { logger } from '../utils/logger.utils'
 import { mockItem, mockState } from '../utils/mock.utils'
 import { state } from '../utils/state.utils'
 import { db } from './db'
-import { loadFromDexie, syncItemsToDb, syncSettingsToDb } from './db-init'
+import { loadFromDexie, openDatabase, syncItemsToDb, syncSettingsToDb } from './db-init'
+
+function mockDatabase(openResults: boolean[]) {
+  const open = vi.fn<() => Promise<unknown>>(async () => {
+    await Promise.resolve()
+    if (openResults.shift() !== true) throw new Error('UpgradeError')
+    return undefined
+  })
+  const remove = vi.fn<() => Promise<void>>(async () => {
+    await Promise.resolve()
+  })
+  return { database: { delete: remove, open }, open, remove }
+}
 
 describe('db-init', () => {
   beforeEach(async () => {
@@ -46,13 +59,48 @@ describe('db-init', () => {
         { key: 'display', value: display },
         { key: 'theme', value: theme },
       ])
-      state.credentials = { bucketId: '', collectionId: '', databaseId: '', wrap: '' }
+      state.credentials = { convexUrl: '', wrap: '' }
       state.display = 'card'
       state.theme = 'light'
       await loadFromDexie()
       expect(state.credentials).toStrictEqual(credentials)
       expect(state.display).toBe(display)
       expect(state.theme).toBe(theme)
+    })
+  })
+
+  describe('openDatabase', () => {
+    beforeEach(() => {
+      logger.disable()
+    })
+
+    it('A opens the database', async () => {
+      const { database, remove } = mockDatabase([true])
+      await expect(openDatabase(database)).resolves.toBe(true)
+      expect(remove).not.toHaveBeenCalled()
+    })
+
+    it('B a failed upgrade deletes and recreates the database once', async () => {
+      const { database, open, remove } = mockDatabase([false, true])
+      const errorSpy = vi.spyOn(logger, 'error')
+      await expect(openDatabase(database)).resolves.toBe(true)
+      expect(remove).toHaveBeenCalledOnce()
+      expect(open).toHaveBeenCalledTimes(2)
+      expect(errorSpy).toHaveBeenCalledOnce()
+      errorSpy.mockRestore()
+    })
+
+    it('C gives up after the second failure', async () => {
+      const { database, remove } = mockDatabase([false, false])
+      const errorSpy = vi.spyOn(logger, 'error')
+      await expect(openDatabase(database)).resolves.toBe(false)
+      expect(remove).toHaveBeenCalledOnce()
+      expect(errorSpy).toHaveBeenCalledTimes(2)
+      errorSpy.mockRestore()
+    })
+
+    it('D opens the real database', async () => {
+      await expect(openDatabase()).resolves.toBe(true)
     })
   })
 
@@ -64,18 +112,18 @@ describe('db-init', () => {
       await syncItemsToDb()
       const stored = await db.items.toArray()
       expect(stored).toHaveLength(1)
-      expect(stored[0]?.$id).toBe(item.$id)
+      expect(stored[0]?.id).toBe(item.id)
       const meta = await db.meta.get('itemsTimestamp')
       expect(meta?.value).toBe(42)
     })
 
     it('B clears previous items before writing', async () => {
-      await db.items.put(mockItem({ $id: 'old-item' }))
-      state.items = [mockItem({ $id: 'fresh-item' })]
+      await db.items.put(mockItem({ id: 'old-item' }))
+      state.items = [mockItem({ id: 'fresh-item' })]
       await syncItemsToDb()
       const stored = await db.items.toArray()
       expect(stored).toHaveLength(1)
-      expect(stored[0]?.$id).toBe('fresh-item')
+      expect(stored[0]?.id).toBe('fresh-item')
     })
 
     it('C stores only timestamp when items are empty', async () => {

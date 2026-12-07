@@ -1,6 +1,7 @@
 import { ThemeProvider } from '@mui/material/styles'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { BrowserRouter } from 'react-router-dom'
+import { AppItemsStatus } from './components/app-items-status'
 import { AppLoader } from './components/app-loader'
 import { AppOfflineWarning } from './components/app-offline-warning'
 import { AppRoutes } from './components/app-routes'
@@ -43,6 +44,7 @@ export function App() {
       <AppOfflineWarning isOffline={isOffline} />
       <Suspense fallback={fallback}>
         <BrowserRouter>
+          <AppItemsStatus />
           <AppRoutes />
           <AsyncPageSounds />
           <AsyncAppSpeedDial />

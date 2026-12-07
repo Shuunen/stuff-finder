@@ -3,6 +3,7 @@ import type { Item } from '../types/item.types'
 import type { Display } from '../types/theme.types'
 import { cn } from '../utils/class.utils'
 import { itemToImageUrl } from '../utils/database.utils'
+import { itemDetailsPath } from '../utils/item-path.utils'
 import { navigate } from '../utils/navigation.utils'
 import { AppCard } from './app-card'
 import { AppItemImage } from './app-item-image'
@@ -35,7 +36,8 @@ function renderCardImage(item: Item, isSquare: boolean) {
 }
 
 function AppItemListEntryComponent({ className, display, index = 0, item, isLoading = false, isSquare = false }: Props) {
-  const goToDetails = useCallback(() => navigate(`/item/details/${item.$id}`), [item.$id])
+  const detailsPath = itemDetailsPath(item)
+  const goToDetails = useCallback(() => navigate(detailsPath), [detailsPath])
   const staggerDelay = `${Math.min(index, maxStaggerIndex) * staggerStepMs}ms`
 
   if (display === 'card')
@@ -44,7 +46,7 @@ function AppItemListEntryComponent({ className, display, index = 0, item, isLoad
         data-testid="app-item-list-entry-card"
         className={cn(`block animate-fade-up break-inside-avoid pt-1 pr-2 transition`, isLoading && 'opacity-60', className)}
         style={{ animationDelay: staggerDelay }}
-        href={`/item/details/${item.$id}`}
+        href={detailsPath}
         onClick={event => {
           event.preventDefault()
           goToDetails()
@@ -64,7 +66,7 @@ function AppItemListEntryComponent({ className, display, index = 0, item, isLoad
     <a
       data-testid="app-item-list-entry-list"
       className={cn(`flex animate-fade-up items-center gap-4`, isLoading && 'opacity-60', className)}
-      href={`/item/details/${item.$id}`}
+      href={detailsPath}
       onClick={event => {
         event.preventDefault()
         goToDetails()

@@ -16,7 +16,7 @@ const emptyResults: SearchState['results'] = []
 // the results kept in the navigation history can be outdated (item edited or deleted since), so use the latest version of each item
 function refreshResults(results: SearchState['results']) {
   if (appState.items.length === 0) return results
-  return results.flatMap(result => appState.items.find(item => item.$id === result.$id) ?? [])
+  return results.flatMap(result => appState.items.find(item => item.id === result.id) ?? [])
 }
 
 // oxlint-disable-next-line max-lines-per-function

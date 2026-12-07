@@ -4,6 +4,7 @@ import { formatCurrency } from '../pages/page-metrics.utils'
 import type { Item } from '../types/item.types'
 import { cn } from '../utils/class.utils'
 import { itemToImageUrl } from '../utils/database.utils'
+import { itemDetailsPath } from '../utils/item-path.utils'
 import { navigate } from '../utils/navigation.utils'
 import { AppCard } from './app-card'
 import { AppItemImage } from './app-item-image'
@@ -22,7 +23,7 @@ type Props = Readonly<{
 }>
 
 export function AppMetricItemEntry({ item, rank }: Props) {
-  const url = `/item/details/${item.$id}`
+  const url = itemDetailsPath(item)
   const goToDetails = useCallback(
     (event: MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault()

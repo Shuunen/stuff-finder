@@ -1,15 +1,8 @@
-import { useCallback } from 'react'
-import { safeParse } from 'valibot'
 import { AppButton } from '../components/app-button'
-import { AppForm } from '../components/app-form'
 import { AppPageCard } from '../components/app-page-card'
-import { syncSettingsToDb } from '../db/db-init'
+import { AppSettingsForm } from '../components/app-settings-form'
 import { downloadItems } from '../utils/database.utils'
-import { logger } from '../utils/logger.utils'
 import { navigate } from '../utils/navigation.utils'
-import { settingsForm } from '../utils/settings.utils'
-import { state } from '../utils/state.utils'
-import { settingsSchema, type SettingsFormData } from './page-settings.schemas'
 
 function reloadPage() {
   globalThis.location.reload()
@@ -20,38 +13,15 @@ function openKitchenSink() {
 }
 
 export function PageSettings() {
-  const onSubmit = useCallback(async (form: typeof settingsForm) => {
-    const formData: SettingsFormData = {
-      bucketId: form.fields.bucketId.value,
-      collectionId: form.fields.collectionId.value,
-      databaseId: form.fields.databaseId.value,
-    }
-    const parsed = safeParse(settingsSchema, formData)
-    if (!parsed.success) {
-      logger.error('settings validation failed', parsed.issues)
-      return
-    }
-    state.credentials = {
-      bucketId: parsed.output.bucketId,
-      collectionId: parsed.output.collectionId,
-      databaseId: parsed.output.databaseId,
-      wrap: '',
-    }
-    // the debounced sync would be lost by the reload, so persist right now
-    await syncSettingsToDb()
-    logger.showSuccess('credentials saved...')
-    document.location.reload()
-  }, [])
-
   return (
     <AppPageCard cardTitle="Settings" pageCode="settings" pageTitle="Settings">
-      <div className="flex flex-col">
-        <p className="mb-2">Stuff-Finder needs your Appwrite credentials to access your data, they are only stored in your browser.</p>
-        <div className="mb-2 flex gap-2 font-mono text-sm opacity-50">
+      <div className="flex flex-col gap-4">
+        <p>Stuff-Finder needs the URL of your Convex deployment to access your data, it is only stored in your browser.</p>
+        <div className="flex gap-2 font-mono text-sm opacity-50">
           <span>App version</span>
           <span data-testid="settings-version" id="unique-mark" />
         </div>
-        <AppForm initialForm={settingsForm} onSubmit={onSubmit} />
+        <AppSettingsForm />
       </div>
       <div className="flex flex-wrap gap-2">
         <AppButton name="download" label="Download items" onClick={downloadItems} />

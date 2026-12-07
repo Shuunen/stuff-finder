@@ -29,7 +29,7 @@ type MetricCardProps = {
   children?: ReactNode
   color: string
   items?: Item[]
-  loadingItemIds?: Item['$id'][]
+  loadingItemIds?: Item['id'][]
   title: string
 }
 
@@ -59,7 +59,7 @@ MetricCard.displayName = 'MetricCard'
 
 function removeItemsFromList(items: Item[], itemIds: string[]) {
   const itemIdsSet = new Set(itemIds)
-  return items.filter(item => !itemIdsSet.has(item.$id))
+  return items.filter(item => !itemIdsSet.has(item.id))
 }
 
 async function updateItemsConcurrently(
@@ -67,11 +67,11 @@ async function updateItemsConcurrently(
   price: number,
   options: {
     removeItemFromLists: (itemIds: string[]) => void
-    setLoadingItemIds: (itemId: Item['$id'][] | undefined) => void
+    setLoadingItemIds: (itemId: Item['id'][] | undefined) => void
   },
 ) {
   if (itemsToUpdate.length === 0) return
-  const ids = itemsToUpdate.map(item => item.$id)
+  const ids = itemsToUpdate.map(item => item.id)
   options.setLoadingItemIds(ids)
 
   const updatePromises = itemsToUpdate.map(async item => {
@@ -86,7 +86,7 @@ async function updateItemsConcurrently(
 
   // Batch remove all successful items at once to reduce re-renders
   if (successfulUpdates.length > 0) {
-    const successfulItemIds = successfulUpdates.map(result => result.item.$id)
+    const successfulItemIds = successfulUpdates.map(result => result.item.id)
     options.removeItemFromLists(successfulItemIds)
     logger.showSuccess(`Updated ${successfulUpdates.length} item${successfulUpdates.length > 1 ? 's' : ''} with price ${price}€`)
   }
@@ -95,8 +95,8 @@ async function updateItemsConcurrently(
 }
 
 function filterSelectionByDisplayItems(selection: Item[], itemsToDisplay: Item[]) {
-  const displayItemIds = new Set(itemsToDisplay.map(item => item.$id))
-  return selection.filter(selectedItem => displayItemIds.has(selectedItem.$id))
+  const displayItemIds = new Set(itemsToDisplay.map(item => item.id))
+  return selection.filter(selectedItem => displayItemIds.has(selectedItem.id))
 }
 
 function PriceButtons({ onPriceClick, selection }: { onPriceClick: (price: number) => Promise<void>; selection: Item[] }) {
@@ -117,7 +117,7 @@ function PriceButtons({ onPriceClick, selection }: { onPriceClick: (price: numbe
 function MetricCardMissingPriceListComponent({ metrics }: { metrics: MetricsData }) {
   const [baseSelection, setBaseSelection] = useState<Item[]>([])
   const [itemsToDisplay, setItemsToDisplay] = useState<Item[]>(() => [...metrics.itemsWithoutPrice])
-  const [loadingItemIds, setLoadingItemIds] = useState<Item['$id'][] | undefined>()
+  const [loadingItemIds, setLoadingItemIds] = useState<Item['id'][] | undefined>()
   const selection = useMemo(() => filterSelectionByDisplayItems(baseSelection, itemsToDisplay), [baseSelection, itemsToDisplay])
 
   const removeItemsFromLists = useCallback((itemIds: string[]) => {
@@ -146,7 +146,7 @@ MetricCardMissingPriceList.displayName = 'MetricCardMissingPriceList'
 function MetricCardBrokenPhotosComponent({ items }: { items: Item[] }) {
   const [result, setResult] = useState<{ brokenIds: string[]; checkedKey: string }>({ brokenIds: [], checkedKey: '' })
   // only the photos matter, so an update of anything else (a price for example) does not restart the whole check
-  const photosKey = JSON.stringify(items.map(item => [item.$id, item.photos]))
+  const photosKey = JSON.stringify(items.map(item => [item.id, item.photos.map(photo => photo.ref)]))
   const itemsReference = useRef(items)
   useEffect(() => {
     itemsReference.current = items
@@ -155,7 +155,7 @@ function MetricCardBrokenPhotosComponent({ items }: { items: Item[] }) {
     let isCancelled = false
     async function check() {
       const brokenItems = await findItemsWithBrokenPhoto(itemsReference.current)
-      if (!isCancelled) setResult({ brokenIds: brokenItems.map(item => item.$id), checkedKey: photosKey })
+      if (!isCancelled) setResult({ brokenIds: brokenItems.map(item => item.id), checkedKey: photosKey })
     }
     void check()
     return () => {
@@ -163,7 +163,7 @@ function MetricCardBrokenPhotosComponent({ items }: { items: Item[] }) {
     }
   }, [photosKey])
   // read from the live items so a rename or a price change shows up without a new check
-  const brokenItems = useMemo(() => items.filter(item => result.brokenIds.includes(item.$id)), [items, result.brokenIds])
+  const brokenItems = useMemo(() => items.filter(item => result.brokenIds.includes(item.id)), [items, result.brokenIds])
   const isChecking = result.checkedKey !== photosKey
   const title = `Items with a photo that fails to load : ${brokenItems.length}${isChecking ? ' (checking...)' : ''}`
   if (brokenItems.length === 0)

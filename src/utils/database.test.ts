@@ -1,398 +1,195 @@
-import { nbPercentMax, Result } from 'shuutils'
-import { databaseMock, mockFile } from './database.mock'
+import { ConvexError } from 'convex/values'
+import { invariant } from 'es-toolkit'
+import { Result } from 'shuutils'
+import { resetConvexClient } from '../db/convex-client.utils'
+import { convexMock, mockItemDoc } from './database.mock'
 import {
   addItemRemotely,
-  deleteImageRemotely,
+  convexErrorMessage,
   deleteItemRemotely,
-  downloadImages,
+  describeError,
+  docToItem,
   downloadItems,
   downloadObject,
-  downloadUrl,
+  errorCopy,
   fileTypeToExtension,
-  getAppWriteIdFromUrl,
-  getItemId,
   getItemsRemotely,
-  itemIdToImageUrl,
+  isExternalUrl,
   itemPhotoToImageUrl,
-  itemToAppWriteModel,
+  itemToDoc,
   itemToImageUrl,
-  listImages,
+  photoValueToImageUrl,
+  removeFilesQuietly,
   updateItemRemotely,
-  uploadImage,
-  uploadPhotosIfNeeded,
+  uploadPhoto,
+  uploadPhotos,
 } from './database.utils'
-import { mockFetch } from './fetch.mock'
 import { logger } from './logger.utils'
-import { mockItem, mockItemModel } from './mock.utils'
+import { mockItem, mockState } from './mock.utils'
 import { state } from './state.utils'
 
 // oxlint-disable-next-line vitest/prefer-import-in-mock
-vi.mock('appwrite', () => databaseMock.appwrite)
+vi.mock('convex/browser', () => convexMock.browser)
 
-globalThis.fetch = mockFetch
+const deploymentUrl = 'https://happy-animal-123.convex.cloud'
+
+const newPhotoUrl = 'https://shop.com/photo.jpg'
+
+type FetchInit = { body?: Blob; method?: string }
+
+type FetchResponse = { blob?: () => Promise<Blob>; json?: () => Promise<unknown>; ok?: boolean; status?: number }
+
+async function defaultFetch(_input: RequestInfo | URL, init?: FetchInit): Promise<FetchResponse> {
+  await Promise.resolve()
+  if (init?.method === 'POST') return { json: () => Promise.resolve({ storageId: 'new-storage-id' }), ok: true, status: 200 }
+  return { blob: () => Promise.resolve(new Blob(['photo'], { type: 'image/jpeg' })) }
+}
+
+const fetchMock = vi.fn<typeof defaultFetch>(defaultFetch)
+
+globalThis.fetch = fetchMock as unknown as typeof fetch
+
+function mutationNames() {
+  return convexMock.mutation.mock.calls.map(([name]) => name)
+}
 
 describe('database.utils', () => {
   beforeEach(() => {
-    state.credentials = { bucketId: 'bucketA', collectionId: 'collectionA', databaseId: 'databaseA', wrap: 'wrapA' }
+    state.credentials = { convexUrl: deploymentUrl, wrap: '' }
     state.items = []
-    mockFetch.mockClear()
-    databaseMock.reset()
+    resetConvexClient()
+    convexMock.reset()
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(defaultFetch)
     logger.disable()
   })
 
-  it('getItemsRemotely A success empty', async () => {
-    const items = await getItemsRemotely()
-    expect(items).toMatchInlineSnapshot(`
-      Ok {
-        "ok": true,
-        "value": [],
-      }
-    `)
-    expect(databaseMock.listRows).toHaveBeenNthCalledWith(1, {
-      databaseId: 'databaseA',
-      queries: [
-        { isThisMockedDataFromMock: true, limit: 100 },
-        { isThisMockedDataFromMock: true, offset: 0 },
-      ],
-      tableId: 'collectionA',
-    })
-    expect(databaseMock.Query.limit).toHaveBeenCalledOnce()
-    expect(databaseMock.Query.offset).toHaveBeenCalledOnce()
+  it('isExternalUrl A http and https urls', () => {
+    expect(isExternalUrl('https://shop.com/a.jpg')).toBe(true)
+    expect(isExternalUrl('http://shop.com/a.jpg')).toBe(true)
   })
 
-  it('getItemsRemotely B failure', async () => {
-    databaseMock.listRows.mockRejectedValueOnce(new Error('some error'))
-    const result = await getItemsRemotely()
+  it('isExternalUrl B storage id and data url', () => {
+    expect(isExternalUrl('kg2abc')).toBe(false)
+    expect(isExternalUrl('data:image/webp;base64,abc')).toBe(false)
+  })
+
+  it('describeError A hides the deployment url', () => {
+    expect(describeError(new Error(`failed to fetch ${deploymentUrl}/api/query`))).toBe('failed to fetch <deployment>/api/query')
+  })
+
+  it('describeError B non error value and empty url', () => {
+    expect(describeError('plain failure', '')).toBe('plain failure')
+  })
+
+  it('convexErrorMessage A known codes', () => {
+    expect(convexErrorMessage(new ConvexError({ code: 'REFERENCE_EXISTS' }))).toBe(errorCopy.REFERENCE_EXISTS)
+    expect(convexErrorMessage(new ConvexError({ code: 'BARCODE_EXISTS' }))).toBe(errorCopy.BARCODE_EXISTS)
+    expect(convexErrorMessage(new ConvexError({ code: 'ITEM_NOT_FOUND' }))).toBe(errorCopy.ITEM_NOT_FOUND)
+  })
+
+  it('convexErrorMessage B invalid item with its reason', () => {
+    expect(convexErrorMessage(new ConvexError({ code: 'INVALID_ITEM', reason: 'name is required' }))).toBe(`${errorCopy.INVALID_ITEM}: name is required`)
+  })
+
+  it('convexErrorMessage C invalid item without reason', () => {
+    expect(convexErrorMessage(new ConvexError({ code: 'INVALID_ITEM' }))).toBe(errorCopy.INVALID_ITEM)
+  })
+
+  it('convexErrorMessage D unknown code and no code', () => {
+    expect(convexErrorMessage(new ConvexError({ code: 'SOMETHING_ELSE' }))).toContain('SOMETHING_ELSE')
+    expect(convexErrorMessage(new ConvexError({ other: 'value' }))).toContain('value')
+  })
+
+  it('convexErrorMessage E plain error', () => {
+    expect(convexErrorMessage(new Error('network down'))).toBe('network down')
+  })
+
+  it('photoValueToImageUrl A empty value', () => {
+    expect(photoValueToImageUrl('')).toBe('/assets/no-visual.svg')
+  })
+
+  it('photoValueToImageUrl B external url is normalized', () => {
+    expect(photoValueToImageUrl('https://m.media-amazon.com/images/I/71abc._AC_SX679_.jpg')).toBe('https://m.media-amazon.com/images/I/71abc._SL500_.jpg')
+  })
+
+  it('photoValueToImageUrl C data url is kept', () => {
+    expect(photoValueToImageUrl('data:image/webp;base64,abc')).toBe('data:image/webp;base64,abc')
+  })
+
+  it('itemPhotoToImageUrl A no photo', () => {
+    expect(itemPhotoToImageUrl()).toBe('/assets/no-visual.svg')
+  })
+
+  it('itemPhotoToImageUrl B photo without url falls back to the default image', () => {
+    expect(itemPhotoToImageUrl({ ref: 'deleted-id', url: '' })).toBe('/assets/no-visual.svg')
+  })
+
+  it('itemPhotoToImageUrl C photo with url', () => {
+    expect(itemPhotoToImageUrl({ ref: 'some-id', url: `${deploymentUrl}/api/storage/some-id` })).toBe(`${deploymentUrl}/api/storage/some-id`)
+  })
+
+  it('itemToImageUrl A item with photos and no item', () => {
+    expect(itemToImageUrl(mockItem())).toBe(`${deploymentUrl}/api/storage/some-storage-id`)
+    expect(itemToImageUrl()).toBe('/assets/no-visual.svg')
+  })
+
+  it('fileTypeToExtension', () => {
+    expect(fileTypeToExtension('image/jpeg')).toStrictEqual(Result.ok('jpg'))
+    expect(fileTypeToExtension('image/svg+xml')).toStrictEqual(Result.ok('svg'))
+    expect(fileTypeToExtension('image/avif')).toStrictEqual(Result.ok('avif'))
+    expect(fileTypeToExtension('image/webp')).toStrictEqual(Result.ok('webp'))
+    expect(fileTypeToExtension('image/png').ok).toBe(false)
+  })
+
+  it('docToItem A maps a full document', () => {
+    const result = docToItem(mockItemDoc({ legacyId: 'reference-b' }))
+    invariant(result.ok, 'docToItem should succeed')
+    expect(result.value).toStrictEqual({ ...mockItem(), photos: [mockItem().photos[0]] })
+  })
+
+  it('docToItem B fills absent optional fields', () => {
+    const result = docToItem(mockItemDoc({ barcode: undefined, box: undefined, brand: undefined, details: undefined, drawer: undefined, photos: [], price: undefined }))
+    invariant(result.ok, 'docToItem should succeed')
+    expect(result.value.barcode).toBe('')
+    expect(result.value.box).toBe('')
+    expect(result.value.drawer).toBe(-1)
+    expect(result.value.price).toBe(-1)
+  })
+
+  it('docToItem C rejects an invalid document', () => {
+    const result = docToItem(mockItemDoc({ name: '' }))
     expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`[Error: some error]`)
   })
 
-  it('getItemsRemotely C success with 2 items', async () => {
-    const items = [mockItemModel({ $id: 'some-item-uuid-a' }), mockItemModel({ $id: 'some-other-item-uuid-b' })]
-    databaseMock.listRows.mockResolvedValueOnce({ rows: items, total: 2 })
-    const result = await getItemsRemotely()
-    expect(result.ok).toBe(true)
-    const remoteItems = Result.unwrap(result).value
-    expect(remoteItems).toHaveLength(2)
-    expect(remoteItems?.map(({ $id }) => $id).join(', ')).toMatchInlineSnapshot(`"some-item-uuid-a, some-other-item-uuid-b"`)
-    expect(remoteItems).toMatchSnapshot()
-    expect(databaseMock.listRows).toHaveBeenNthCalledWith(1, {
-      databaseId: 'databaseA',
-      queries: [
-        { isThisMockedDataFromMock: true, limit: 100 },
-        { isThisMockedDataFromMock: true, offset: 0 },
-      ],
-      tableId: 'collectionA',
-    })
-    expect(databaseMock.Query.limit).toHaveBeenCalledTimes(2)
-    expect(databaseMock.Query.offset).toHaveBeenCalledTimes(2)
-  })
-
-  it('getItemsRemotely D success but malformed item => still in good shape', async () => {
-    const itemA = mockItemModel({ $id: 'some-item-uuid-a' })
-    // @ts-expect-error we want to test a malformed item
-    itemA.isPrinted = 'incorrect value will become false by default'
-    const items = [itemA]
-    databaseMock.listRows.mockResolvedValueOnce({ rows: items, total: 2 })
-    const result = await getItemsRemotely()
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value?.[0]?.isPrinted).toBe(false)
-  })
-
-  it('getItemsRemotely E success but really malformed item => fail', async () => {
-    const itemA = mockItemModel({ $id: 'some-item-uuid-a' })
-    // @ts-expect-error we want to test a malformed item
-    itemA.$id = undefined
-    const items = [itemA]
-    databaseMock.listRows.mockResolvedValueOnce({ rows: items, total: 2 })
-    const result = await getItemsRemotely()
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`"getItemsRemotely failed, see logs for details"`)
-  })
-
-  it('addItemRemotely A no photo', async () => {
-    const item = mockItem({ photos: [] })
-    const result = await addItemRemotely(item)
-    expect(result.ok).toBe(true)
-    if (result.ok) expect(result.value).toMatchSnapshot()
-  })
-
-  it('addItemRemotely B with external jpg photo', async () => {
-    const photoUrl = 'https://example.com/photo.jpg'
-    const item = mockItem({ photos: [photoUrl] })
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const result = await addItemRemotely(item)
-    expect(result.ok).toBe(true)
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos?.[0]).toBeDefined()
-    // photo should not be a url anymore but a uuid after upload to bucket
-    expect(photos?.[0]).not.toBe(photoUrl)
-  })
-
-  it('addItemRemotely C but impossible to generate an id', async () => {
-    const item = mockItem({ name: '', reference: '' })
-    const result = await addItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(
-      `"item id is empty in {"$createdAt":"2025-07-16T13:42:26.000Z","$id":"rec234","$updatedAt":"2025-07-16T13:42:26.000Z","barcode":"barcode B","box":"B (usb & audio)","brand":"brand B","details":"details B","drawer":2,"isPrinted":false,"name":"","photos":["some-uuid","https://some.url/to/image.jpg"],"price":42,"reference":"","status":"bought"}"`,
-    )
-  })
-
-  it('addItemRemotely D with external png photo', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/png' })))
-    const photoUrl = 'https://example.com/photo.png'
-    const item = mockItem({ photos: [photoUrl] })
-    const itemModel = itemToAppWriteModel(item)
-    expect(itemModel.ok).toBe(true)
-    if (itemModel.ok) databaseMock.createRow.mockResolvedValueOnce(mockItemModel(itemModel.value))
-    const result = await addItemRemotely(item)
-    expect(mockFetch).toHaveBeenNthCalledWith(1, photoUrl)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(0)
-    expect(databaseMock.createRow).toHaveBeenNthCalledWith(1, {
-      data: expect.anything(),
-      databaseId: 'databaseA',
-      rowId: expect.anything(),
-      tableId: 'collectionA',
-    })
-    expect(result.ok).toBe(true)
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos?.[0]).toMatchInlineSnapshot(`"https://example.com/photo.png"`)
-    // photo should be the same url because we do not accept png
-    expect(photos?.[0]).toBe(photoUrl)
-  })
-
-  it('addItemRemotely E but create failed', async () => {
-    databaseMock.createRow.mockRejectedValueOnce(new Error('some error'))
-    const item = mockItem()
-    const result = await addItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`[Error: some error]`)
-  })
-
-  it('addItemRemotely F create succeed but parse failed', async () => {
-    const malformedItemModel = mockItemModel({ name: 'add item remotely F' })
-    // @ts-expect-error we want to test a malformed item
-    malformedItemModel.$id = undefined
-    databaseMock.createRow.mockResolvedValueOnce(malformedItemModel)
-    const item = mockItem()
-    const result = await addItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`"Invalid type: Expected string but received undefined"`)
-  })
-
-  it('addItemRemotely G payload fail', async () => {
-    const item = mockItem({ reference: '' })
-    const result = await addItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`"Invalid length: Expected !0 but received 0"`)
-  })
-
-  it('updateItemRemotely A success', async () => {
-    const item = mockItem({ $id: 'some-item-uuid' })
-    const result = await updateItemRemotely(item)
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value?.$id).toMatchInlineSnapshot(`"some-item-uuid"`)
-  })
-
-  it('updateItemRemotely B but item has no id', async () => {
-    const item = mockItem({ $id: '' })
-    const result = await updateItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(
-      `"item id is empty in {"$createdAt":"2025-07-16T13:42:26.000Z","$id":"","$updatedAt":"2025-07-16T13:42:26.000Z","barcode":"barcode B","box":"B (usb & audio)","brand":"brand B","details":"details B","drawer":2,"isPrinted":false,"name":"name B","photos":["some-uuid","https://some.url/to/image.jpg"],"price":42,"reference":"reference B","status":"bought"}"`,
-    )
-  })
-
-  it('updateItemRemotely C but item has no name or reference', async () => {
-    const item = mockItem({ name: '', reference: '' })
-    const result = await updateItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(
-      `"item id is empty in {"$createdAt":"2025-07-16T13:42:26.000Z","$id":"rec234","$updatedAt":"2025-07-16T13:42:26.000Z","barcode":"barcode B","box":"B (usb & audio)","brand":"brand B","details":"details B","drawer":2,"isPrinted":false,"name":"","photos":["some-uuid","https://some.url/to/image.jpg"],"price":42,"reference":"","status":"bought"}"`,
-    )
-  })
-
-  it('updateItemRemotely D but update failed', async () => {
-    databaseMock.updateRow.mockRejectedValueOnce(new Error('some error'))
-    const item = mockItem()
-    const result = await updateItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`[Error: some error]`)
-  })
-
-  it('updateItemRemotely E update succeed but parse failed', async () => {
-    const malformedItemModel = mockItemModel({ name: 'update item remotely E' })
-    // @ts-expect-error we want to test a malformed item
-    malformedItemModel.$id = undefined
-    databaseMock.updateRow.mockResolvedValueOnce(malformedItemModel)
-    const item = mockItem()
-    const result = await updateItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`"Invalid type: Expected string but received undefined"`)
-  })
-
-  it('updateItemRemotely F payload fail', async () => {
-    const item = mockItem({ reference: '' })
-    const result = await updateItemRemotely(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`"Invalid length: Expected !0 but received 0"`)
-  })
-
-  it('updateItemRemotely G photo changed, should delete old photo and upload with unique id', async () => {
-    const originalItem = mockItem({ $id: 'item-uuid', photos: ['old-bucket-photo-id'] })
-    state.items = [originalItem]
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const updatedItem = mockItem({ $id: 'item-uuid', photos: ['https://example.com/new-photo.jpg'] })
-    const result = await updateItemRemotely(updatedItem)
-    expect(result.ok).toBe(true)
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      fileId: 'old-bucket-photo-id',
-    })
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: expect.stringMatching(/^reference-b-photo-0-[a-z\d]+-jpg$/),
-    })
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos?.[0]).toMatch(/^reference-b-photo-0-[a-z\d]+-jpg$/)
-    expect(photos?.[0]).not.toBe('reference-b-photo-0-jpg')
-  })
-
-  it('getAppWriteIdFromUrl A valid url', () => {
-    const url = 'https://cloud.appwrite.io/v1/storage/buckets/bucket123/files/photo456/view?project=my-project-id'
-    expect(getAppWriteIdFromUrl(url)).toMatchInlineSnapshot(`"photo456"`)
-  })
-
-  it('getAppWriteIdFromUrl B invalid url', () => {
-    const url = 'https://cloud.something.else/v1/storage/buckets/bucket123/files/photo456/view'
-    expect(getAppWriteIdFromUrl(url)).toMatchInlineSnapshot(`undefined`)
-  })
-
-  it('uploadPhotosIfNeeded A no photo, no update', async () => {
-    const item = mockItem({ photos: [] })
-    const result = await uploadPhotosIfNeeded(item)
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toStrictEqual(item)
-    expect(mockFetch).toHaveBeenCalledTimes(0)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(0)
-  })
-
-  it('uploadPhotosIfNeeded B with some jpg external photos, should upload 2', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const photoUrlA = 'https://example.com/photo-a.jpg'
-    const photoUrlB = 'a-bucket-photo-uuid'
-    const photoUrlC = 'https://another-ex.fr/photo-b.jpeg'
-    const item = mockItem({ photos: [photoUrlA, photoUrlB, photoUrlC] })
-    const result = await uploadPhotosIfNeeded(item)
-    expect(result.ok).toBe(true)
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos).toHaveLength(3)
-    expect(photos?.[0]).toMatch(/^reference-b-photo-0-[a-z\d]+-jpg$/)
-    expect(photos?.[1]).toBe('a-bucket-photo-uuid')
-    expect(photos?.[2]).toMatch(/^reference-b-photo-2-[a-z\d]+-jpg$/)
-    expect(mockFetch).toHaveBeenCalledTimes(2)
-    expect(mockFetch).toHaveBeenNthCalledWith(1, photoUrlA)
-    expect(mockFetch).toHaveBeenNthCalledWith(2, photoUrlC)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(2)
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: expect.stringMatching(/^reference-b-photo-0-[a-z\d]+-jpg$/),
-    })
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(2, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: expect.stringMatching(/^reference-b-photo-2-[a-z\d]+-jpg$/),
+  it('itemToDoc A sends refs and the filled fields', () => {
+    expect(itemToDoc(mockItem())).toStrictEqual({
+      barcode: 'barcode B',
+      box: 'B (usb & audio)',
+      brand: 'brand B',
+      details: 'details B',
+      drawer: 2,
+      isPrinted: false,
+      name: 'name B',
+      photos: ['some-storage-id', 'https://some.url/to/image.jpg'],
+      price: 42,
+      reference: 'reference B',
+      status: 'bought',
     })
   })
 
-  it('uploadPhotosIfNeeded C with bucket photos, should not upload', async () => {
-    const item = mockItem({ photos: ['photo-a-uuid', 'photo-b-uuid'] })
-    const result = await uploadPhotosIfNeeded(item)
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toStrictEqual(item)
-    expect(mockFetch).toHaveBeenCalledTimes(0)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(0)
-  })
-
-  it('uploadPhotosIfNeeded D but impossible to generate an id', async () => {
-    const item = mockItem({ name: '', photos: ['https://example.com/photo-a.jpg'], reference: '' })
-    const result = await uploadPhotosIfNeeded(item)
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(
-      `"item id is empty in {"$createdAt":"2025-07-16T13:42:26.000Z","$id":"rec234","$updatedAt":"2025-07-16T13:42:26.000Z","barcode":"barcode B","box":"B (usb & audio)","brand":"brand B","details":"details B","drawer":2,"isPrinted":false,"name":"","photos":["https://example.com/photo-a.jpg"],"price":42,"reference":"","status":"bought"}"`,
-    )
-  })
-
-  it('uploadPhotosIfNeeded E with external png photo, should not upload', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/png' })))
-    const photoUrl = 'https://example.com/photo.png'
-    const item = mockItem({ photos: [photoUrl] })
-    const result = await uploadPhotosIfNeeded(item)
-    expect(result.ok).toBe(true)
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos?.[0]).toMatchInlineSnapshot(`"https://example.com/photo.png"`)
-    expect(mockFetch).toHaveBeenNthCalledWith(1, photoUrl)
-  })
-
-  it('uploadPhotosIfNeeded F with old bucket photo, should delete old and upload with unique id', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const newPhotoUrl = 'https://example.com/new-photo.jpg'
-    const oldPhotoId = 'old-photo-uuid'
-    const item = mockItem({ photos: [newPhotoUrl] })
-    const result = await uploadPhotosIfNeeded(item, [oldPhotoId])
-    expect(result.ok).toBe(true)
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos?.[0]).toMatch(/^reference-b-photo-0-[a-z\d]+-jpg$/)
-    expect(photos?.[0]).not.toBe('reference-b-photo-0-jpg')
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(1, { bucketId: 'bucketA', fileId: 'old-photo-uuid' })
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: expect.stringMatching(/^reference-b-photo-0-[a-z\d]+-jpg$/),
+  it('itemToDoc B leaves empty optional values out', () => {
+    expect(itemToDoc(mockItem({ barcode: '', box: '', brand: '', details: '', drawer: -1, photos: [], price: -1 }))).toStrictEqual({
+      isPrinted: false,
+      name: 'name B',
+      photos: [],
+      reference: 'reference B',
+      status: 'bought',
     })
   })
 
-  it('uploadPhotosIfNeeded G with old url photo, should not delete old', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const newPhotoUrl = 'https://example.com/new-photo.jpg'
-    const oldPhotoUrl = 'https://example.com/old-photo.jpg'
-    const item = mockItem({ photos: [newPhotoUrl] })
-    const result = await uploadPhotosIfNeeded(item, [oldPhotoUrl])
-    expect(result.ok).toBe(true)
-    const photos = Result.unwrap(result).value?.photos
-    expect(photos?.[0]).toMatch(/^reference-b-photo-0-[a-z\d]+-jpg$/)
-    expect(databaseMock.deleteFile).toHaveBeenCalledTimes(0)
-    expect(databaseMock.createFile).toHaveBeenCalledOnce()
-  })
-
-  it('itemIdToImageUrl A', () => {
-    expect(itemIdToImageUrl('hehe')).toMatchInlineSnapshot(`"https://cloud.appwrite.io/v1/storage/buckets/bucketA/files/hehe/view?project=stuff-finder&mode=admin"`)
-  })
-
-  it('itemToImageUrl A empty photo', () => {
-    expect(itemToImageUrl(mockItem({ photos: [''] }))).toMatchInlineSnapshot(`"/assets/no-visual.svg"`)
-  })
-
-  it('itemToImageUrl B with photo', () => {
-    expect(itemToImageUrl(mockItem({ photos: ['photo-uuid'] }))).toMatchInlineSnapshot(`"https://cloud.appwrite.io/v1/storage/buckets/bucketA/files/photo-uuid/view?project=stuff-finder&mode=admin"`)
-  })
-
-  it('itemPhotoToImageUrl A not url', () => {
-    const photo = itemPhotoToImageUrl('photo-uuid')
-    expect(photo).toMatchInlineSnapshot(`"https://cloud.appwrite.io/v1/storage/buckets/bucketA/files/photo-uuid/view?project=stuff-finder&mode=admin"`)
-  })
-
-  it('itemPhotoToImageUrl B appwrite url', () => {
-    const photo = itemPhotoToImageUrl('https://cloud.appwrite.io/v1/storage/buckets/bucketA/files/photo-uuid/view?project=stuff-finder')
-    expect(photo).toMatchInlineSnapshot(`"https://cloud.appwrite.io/v1/storage/buckets/bucketA/files/photo-uuid/view?project=stuff-finder&mode=admin"`)
-  })
-
-  it('itemPhotoToImageUrl C external url', () => {
-    const photo = itemPhotoToImageUrl('https://example.com/photo.jpg')
-    expect(photo).toMatchInlineSnapshot(`"https://example.com/photo.jpg"`)
+  it('itemToDoc C keeps a zero price', () => {
+    expect(itemToDoc(mockItem({ price: 0 })).price).toBe(0)
   })
 
   it('downloadObject A', () => {
@@ -401,291 +198,220 @@ describe('database.utils', () => {
     }).not.toThrow()
   })
 
-  it('downloadUrl A', async () => {
-    await expect(downloadUrl('http://files.com/42.txt', 'my-file.txt')).rejects.toThrowErrorMatchingInlineSnapshot(`[TypeError: The "obj" argument must be an instance of Blob. Received an instance of Object]`)
+  it('getItemsRemotely A success', async () => {
+    convexMock.query.mockResolvedValueOnce([mockItemDoc(), mockItemDoc({ _id: 'rec567' as never, reference: 'other' })])
+    const result = await getItemsRemotely()
+    invariant(result.ok, 'getItemsRemotely should succeed')
+    expect(result.value).toHaveLength(2)
+    expect(result.value[1]?.id).toBe('rec567')
+    expect(convexMock.constructed).toHaveBeenCalledOnce()
   })
 
-  it('downloadImages A success empty', () => {
-    expect(() => downloadImages()).not.toThrow()
+  it('getItemsRemotely B reuses the client of the same url', async () => {
+    await getItemsRemotely()
+    await getItemsRemotely()
+    expect(convexMock.constructed).toHaveBeenCalledOnce()
   })
 
-  it('downloadImages B failure', async () => {
-    databaseMock.listFiles.mockRejectedValueOnce(new Error('some error'))
-    const result = await downloadImages()
+  it('getItemsRemotely C invalid document', async () => {
+    convexMock.query.mockResolvedValueOnce([mockItemDoc({ name: '' })])
+    const result = await getItemsRemotely()
     expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`[Error: some error]`)
   })
 
-  it('downloadImages C failure with 2 images', async () => {
-    const files = [mockFile({ $id: 'some-image-file-uuid-a' }), mockFile({ $id: 'some-other-image-file-uuid-b' })]
-    databaseMock.listFiles.mockResolvedValueOnce({ files, total: 2 })
-    await expect(downloadImages()).rejects.toThrowErrorMatchingInlineSnapshot(`[TypeError: The "obj" argument must be an instance of Blob. Received an instance of Object]`)
+  it('getItemsRemotely D network failure', async () => {
+    convexMock.query.mockRejectedValueOnce(new Error('offline'))
+    const result = await getItemsRemotely()
+    expect(result).toStrictEqual(Result.error(errorCopy.LIST_FAILED))
   })
 
-  it('downloadItems A success', async () => {
+  it('downloadItems A success without photo urls', async () => {
+    convexMock.query.mockResolvedValueOnce([mockItemDoc()])
     const result = await downloadItems()
-    expect(result).toMatchInlineSnapshot(`
-      Ok {
-        "ok": true,
-        "value": "items downloaded successfully",
-      }
-    `)
-  })
-
-  it('Query.limit A', () => {
-    expect(databaseMock.Query.limit(nbPercentMax)).toMatchInlineSnapshot(`
-      {
-        "isThisMockedDataFromMock": true,
-        "limit": 100,
-      }
-    `)
-  })
-
-  it('listImages A success empty', async () => {
-    const result = await listImages()
     expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toHaveLength(0)
-    expect(databaseMock.listFiles).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      queries: [
-        { isThisMockedDataFromMock: true, limit: 100 },
-        { isThisMockedDataFromMock: true, offset: 0 },
+  })
+
+  it('downloadItems B failure', async () => {
+    convexMock.query.mockRejectedValueOnce(new Error('offline'))
+    const result = await downloadItems()
+    expect(result.ok).toBe(false)
+  })
+
+  it('removeFilesQuietly A nothing to remove', async () => {
+    await removeFilesQuietly([])
+    expect(convexMock.mutation).not.toHaveBeenCalled()
+  })
+
+  it('removeFilesQuietly B removes the given ids', async () => {
+    await removeFilesQuietly(['a', 'b'])
+    expect(convexMock.mutation).toHaveBeenCalledWith('photos:removeFiles', { ids: ['a', 'b'] })
+  })
+
+  it('removeFilesQuietly C a failure does not throw', async () => {
+    convexMock.mutation.mockRejectedValueOnce(new Error('offline'))
+    await expect(removeFilesQuietly(['a'])).resolves.toBeUndefined()
+  })
+
+  it('uploadPhoto A success', async () => {
+    const result = await uploadPhoto(new Blob(['photo'], { type: 'image/jpeg' }))
+    expect(result).toStrictEqual(Result.ok('new-storage-id'))
+    expect(fetchMock).toHaveBeenCalledWith('https://happy-animal-123.convex.cloud/api/storage/upload?token=abc', expect.objectContaining({ method: 'POST' }))
+  })
+
+  it('uploadPhoto B upload refused', async () => {
+    fetchMock.mockResolvedValueOnce({ json: () => Promise.resolve({}), ok: false, status: 413 })
+    const result = await uploadPhoto(new Blob(['photo'], { type: 'image/jpeg' }))
+    expect(result).toStrictEqual(Result.error('upload failed with status 413'))
+  })
+
+  it('uploadPhoto C upload url failure', async () => {
+    convexMock.mutation.mockRejectedValueOnce(new Error('offline'))
+    const result = await uploadPhoto(new Blob(['photo'], { type: 'image/jpeg' }))
+    expect(result).toStrictEqual(Result.error('offline'))
+  })
+
+  it('uploadPhotos A stored photos are kept as is', async () => {
+    const item = mockItem({ photos: [{ ref: 'some-storage-id', url: 'url' }] })
+    const result = await uploadPhotos(item)
+    expect(result).toStrictEqual(Result.ok({ item, uploaded: [] }))
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('uploadPhotos B a new photo url is uploaded', async () => {
+    const result = await uploadPhotos(mockItem({ photos: [{ ref: newPhotoUrl, url: newPhotoUrl }] }))
+    invariant(result.ok, 'uploadPhotos should succeed')
+    expect(result.value.item.photos).toStrictEqual([{ ref: 'new-storage-id', url: newPhotoUrl }])
+    expect(result.value.uploaded).toStrictEqual(['new-storage-id'])
+  })
+
+  it('uploadPhotos C an external url that cannot be downloaded is kept', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('cors'))
+    const result = await uploadPhotos(mockItem({ photos: [{ ref: newPhotoUrl, url: newPhotoUrl }] }))
+    invariant(result.ok, 'uploadPhotos should succeed')
+    expect(result.value.item.photos).toStrictEqual([{ ref: newPhotoUrl, url: newPhotoUrl }])
+  })
+
+  it('uploadPhotos D a data url that cannot be read fails', async () => {
+    fetchMock.mockResolvedValueOnce({ blob: () => Promise.resolve(new Blob(['text'], { type: 'text/plain' })) })
+    const dataUrl = 'data:text/plain;base64,abc'
+    const result = await uploadPhotos(mockItem({ photos: [{ ref: dataUrl, url: dataUrl }] }))
+    expect(result).toStrictEqual(Result.error('Photo 1 of 1 failed to upload, nothing was saved, try again'))
+  })
+
+  it('uploadPhotos E a failed upload removes the photos uploaded so far', async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: FetchInit): Promise<FetchResponse> => {
+      if (init?.method !== 'POST') return { blob: () => Promise.resolve(new Blob([input instanceof globalThis.Request ? input.url : input.toString()], { type: 'image/jpeg' })) }
+      // the uploaded blob holds its source url, the second photo is refused
+      const source = (await init.body?.text()) ?? ''
+      return source.includes('other') ? { json: () => Promise.resolve({}), ok: false, status: 500 } : { json: () => Promise.resolve({ storageId: 'first-storage-id' }), ok: true, status: 200 }
+    })
+    const result = await uploadPhotos(
+      mockItem({
+        photos: [
+          { ref: newPhotoUrl, url: newPhotoUrl },
+          { ref: 'https://shop.com/other.jpg', url: 'https://shop.com/other.jpg' },
+        ],
+      }),
+    )
+    expect(result).toStrictEqual(Result.error('Photo 2 of 2 failed to upload, nothing was saved, try again'))
+    expect(convexMock.mutation).toHaveBeenCalledWith('photos:removeFiles', { ids: ['first-storage-id'] })
+  })
+
+  it('addItemRemotely A creates the item and returns the stored one', async () => {
+    const result = await addItemRemotely(mockItem({ id: '', photos: [] }))
+    invariant(result.ok, 'addItemRemotely should succeed')
+    expect(result.value.id).toBe('rec234')
+    expect(mutationNames()).toStrictEqual(['items:create'])
+    expect(convexMock.query).toHaveBeenCalledWith('items:getByReference', { reference: 'reference B' })
+  })
+
+  it('addItemRemotely B a rejected create removes the new uploads', async () => {
+    convexMock.mutation.mockImplementation(async (name: string) => {
+      await Promise.resolve()
+      if (name === 'items:create') throw new ConvexError({ code: 'REFERENCE_EXISTS' })
+      if (name === 'photos:generateUploadUrl') return 'https://upload.url'
+      return []
+    })
+    const result = await addItemRemotely(mockItem({ photos: [{ ref: newPhotoUrl, url: newPhotoUrl }] }))
+    expect(result).toStrictEqual(Result.error(errorCopy.REFERENCE_EXISTS))
+    expect(convexMock.mutation).toHaveBeenCalledWith('photos:removeFiles', { ids: ['new-storage-id'] })
+  })
+
+  it('addItemRemotely C photo upload failure', async () => {
+    fetchMock.mockResolvedValueOnce({ blob: () => Promise.resolve(new Blob(['text'], { type: 'text/plain' })) })
+    const result = await addItemRemotely(mockItem({ photos: [{ ref: 'data:text/plain;base64,abc', url: 'data:text/plain;base64,abc' }] }))
+    expect(result.ok).toBe(false)
+    expect(mutationNames()).not.toContain('items:create')
+  })
+
+  it('addItemRemotely D created item not found afterwards still succeeds with the written item', async () => {
+    convexMock.query.mockResolvedValueOnce(undefined)
+    const item = mockItem({ id: '', photos: [] })
+    const result = await addItemRemotely(item)
+    invariant(result.ok, 'addItemRemotely should succeed')
+    expect(result.value.reference).toBe(item.reference)
+  })
+
+  it('addItemRemotely E reading the created item fails but the save went through', async () => {
+    convexMock.query.mockRejectedValueOnce(new Error('offline'))
+    convexMock.mutation.mockImplementation(async (name: string) => {
+      await Promise.resolve()
+      return name === 'items:create' ? 'created-id' : []
+    })
+    const item = mockItem({ id: '', photos: [] })
+    const result = await addItemRemotely(item)
+    expect(result).toStrictEqual(Result.ok({ ...item, id: 'created-id' }))
+  })
+
+  it('updateItemRemotely A removes the replaced photos once the update succeeded', async () => {
+    const original = mockItem({
+      photos: [
+        { ref: 'old-storage-id', url: 'old-url' },
+        { ref: 'https://shop.com/kept.jpg', url: 'https://shop.com/kept.jpg' },
       ],
     })
+    const currentState = mockState({ items: [original] })
+    const result = await updateItemRemotely({ ...original, photos: [{ ref: newPhotoUrl, url: newPhotoUrl }] }, currentState)
+    expect(result.ok).toBe(true)
+    expect(mutationNames()).toStrictEqual(['photos:generateUploadUrl', 'items:update', 'photos:removeFiles'])
+    expect(convexMock.mutation).toHaveBeenCalledWith('items:update', expect.objectContaining({ id: 'rec234', photos: ['new-storage-id'] }))
+    expect(convexMock.mutation).toHaveBeenLastCalledWith('photos:removeFiles', { ids: ['old-storage-id'] })
   })
 
-  it('listImages B failure', async () => {
-    databaseMock.listFiles.mockRejectedValueOnce(new Error('some error'))
-    const result = await listImages()
+  it('updateItemRemotely B unchanged photos remove nothing', async () => {
+    const original = mockItem({ photos: [{ ref: 'kept-storage-id', url: 'url' }] })
+    const result = await updateItemRemotely(original, mockState({ items: [original] }))
+    expect(result.ok).toBe(true)
+    expect(mutationNames()).toStrictEqual(['items:update'])
+  })
+
+  it('updateItemRemotely E item missing from the state removes nothing', async () => {
+    const result = await updateItemRemotely(mockItem({ photos: [] }), mockState())
+    expect(result.ok).toBe(true)
+    expect(mutationNames()).toStrictEqual(['items:update'])
+  })
+
+  it('updateItemRemotely C unknown item in state and rejected update', async () => {
+    convexMock.mutation.mockRejectedValueOnce(new ConvexError({ code: 'ITEM_NOT_FOUND' }))
+    const result = await updateItemRemotely(mockItem({ photos: [] }), mockState())
+    expect(result).toStrictEqual(Result.error(errorCopy.ITEM_NOT_FOUND))
+  })
+
+  it('updateItemRemotely D photo upload failure', async () => {
+    fetchMock.mockResolvedValueOnce({ blob: () => Promise.resolve(new Blob(['text'], { type: 'text/plain' })) })
+    const result = await updateItemRemotely(mockItem({ photos: [{ ref: 'data:text/plain;base64,abc', url: 'x' }] }), mockState())
     expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`[Error: some error]`)
-  })
-
-  it('listImages C success with 2 images', async () => {
-    const files = [mockFile({ $id: 'some-image-file-uuid-a' }), mockFile({ $id: 'some-other-image-file-uuid-b' })]
-    databaseMock.listFiles.mockResolvedValueOnce({ files, total: 2 })
-    const result = await listImages()
-    expect(result.ok).toBe(true)
-    const images = Result.unwrap(result).value
-    expect(images).toHaveLength(2)
-    expect(images?.map(({ $id }) => $id).join(', ')).toMatchInlineSnapshot(`"some-image-file-uuid-a, some-other-image-file-uuid-b"`)
-    expect(images).toMatchSnapshot()
-    expect(databaseMock.listFiles).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      queries: [
-        { isThisMockedDataFromMock: true, limit: 100 },
-        { isThisMockedDataFromMock: true, offset: 0 },
-      ],
-    })
-  })
-
-  it('getItemId A item with reference & name', () => {
-    const result = getItemId(mockItem({ name: 'some name', reference: 'some reference' }))
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"some-reference"`)
-  })
-
-  it('getItemId B item with only name', () => {
-    const result = getItemId(mockItem({ name: 'some name', reference: '' }))
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"some-name"`)
-  })
-
-  it('getItemId C item with only reference', () => {
-    const result = getItemId(mockItem({ name: '', reference: 'some reference' }))
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"some-reference"`)
-  })
-
-  it('getItemId D item with no reference & no name', () => {
-    const result = getItemId(mockItem({ name: '', reference: '' }))
-    expect(result.ok).toBe(false)
-  })
-
-  it('getItemId E id is not longer than 36', () => {
-    const result = getItemId(mockItem({ reference: 'lorem-ipsum-dolor-sit-amet-consectetur-adipiscing' }))
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"lorem-ipsum-dolor-sit-amet-consectet"`)
-  })
-
-  it('uploadImage A filename without extension, url point to a jpeg => upload', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const result = await uploadImage('file-name', 'https://example.com/photo.jpg')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"file-name-jpg"`)
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: 'file-name-jpg',
-    })
-  })
-
-  it('uploadImage B filename without extension, url point to a png and webp conversion is not available => no upload', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/png' })))
-    const result = await uploadImage('file-name_photo-450', 'https://example.com/photo.png')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"https://example.com/photo.png"`)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(0)
-  })
-
-  it('uploadImage B2 fetch fails (cors, network) => no upload, fallback to input url', async () => {
-    logger.disable()
-    mockFetch.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    const result = await uploadImage('file-name_photo-450', 'https://example.com/photo.png')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"https://example.com/photo.png"`)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(0)
-    logger.enable()
-  })
-
-  it('uploadImage B3 pasted data url that cannot be uploaded => error, never store the data url', async () => {
-    logger.disable()
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/png' })))
-    const result = await uploadImage('file-name', 'data:image/png;base64,AAAA')
-    expect(result.ok).toBe(false)
-    expect(databaseMock.createFile).toHaveBeenCalledTimes(0)
-    logger.enable()
-  })
-
-  it('uploadImage C filename with extension, url point to a jpeg => upload', async () => {
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    const result = await uploadImage('file-name.jpg', 'https://example.com/photo.jpg')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"file-name-jpg"`)
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: 'file-name-jpg',
-    })
-  })
-
-  it('uploadImage D create file fail => fallback to input url', async () => {
-    logger.disable()
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    databaseMock.createFile.mockRejectedValueOnce(new Error('some error'))
-    databaseMock.createFile.mockRejectedValueOnce(new Error('some error')) // need to mock the retry
-    const result = await uploadImage('file-name.jpg', 'https://example.com/photo.jpg')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"https://example.com/photo.jpg"`)
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: 'file-name-jpg',
-    })
-    logger.enable()
-  })
-
-  it('uploadImage E file id already exists in bucket => delete and retry', async () => {
-    logger.disable()
-    mockFetch.mockResolvedValueOnce(new Response(new Blob([], { type: 'image/jpeg' })))
-    databaseMock.createFile.mockRejectedValueOnce(new Error('requested ID already exists'))
-    databaseMock.createFile.mockResolvedValueOnce({
-      $id: 'file-name-jpg',
-      bucketId: 'bucketA',
-      isThisMockedDataFromMock: true,
-    })
-    const result = await uploadImage('file-name.jpg', 'https://example.com/photo.jpg')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`"file-name-jpg"`)
-    expect(databaseMock.createFile).toHaveBeenNthCalledWith(1, {
-      bucketId: 'bucketA',
-      file: expect.anything(),
-      fileId: 'file-name-jpg',
-    })
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(1, { bucketId: 'bucketA', fileId: 'file-name-jpg' })
-    logger.enable()
-  })
-
-  it('fileTypeToExtension', () => {
-    expect(Result.unwrap(fileTypeToExtension('image/jpeg')).value).toMatchInlineSnapshot(`"jpg"`)
-    expect(Result.unwrap(fileTypeToExtension('image/svg+xml')).value).toMatchInlineSnapshot(`"svg"`)
-    expect(Result.unwrap(fileTypeToExtension('image/avif')).value).toMatchInlineSnapshot(`"avif"`)
-    expect(Result.unwrap(fileTypeToExtension('image/webp')).value).toMatchInlineSnapshot(`"webp"`)
-    expect(fileTypeToExtension('image/png')).toMatchInlineSnapshot(`
-      Err {
-        "error": "un-wanted file type : image/png",
-        "ok": false,
-      }
-    `)
-  })
-
-  it('deleteImageRemotely A success', async () => {
-    logger.disable()
-    databaseMock.deleteFile.mockResolvedValueOnce({
-      $id: 'some-image-file-uuid',
-      bucketId: 'bucketA',
-      isThisMockedDataFromMock: true,
-    })
-    const result = await deleteImageRemotely('image-uuid')
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`
-      {
-        "$id": "some-image-file-uuid",
-        "bucketId": "bucketA",
-        "isThisMockedDataFromMock": true,
-      }
-    `)
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(1, { bucketId: 'bucketA', fileId: 'image-uuid' })
-    logger.enable()
-  })
-
-  it('deleteImageRemotely B failure', async () => {
-    logger.disable()
-    databaseMock.deleteFile.mockRejectedValueOnce(new Error('some error'))
-    const result = await deleteImageRemotely('image-uuid')
-    expect(result.ok).toBe(false)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`[Error: some error]`)
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(1, { bucketId: 'bucketA', fileId: 'image-uuid' })
-    logger.enable()
   })
 
   it('deleteItemRemotely A success', async () => {
-    logger.disable()
-    databaseMock.deleteRow.mockResolvedValueOnce({
-      $databaseId: 'databaseA',
-      $id: 'some-item-uuid',
-      $tableId: 'collectionA',
-      isThisMockedDataFromMock: true,
-    })
-    const item = mockItem({
-      $id: 'item-uuid',
-      photos: ['photo-uuid-1', 'https://hehe.fr/photo-2.jpg', 'photo-uuid-3'],
-    })
-    const result = await deleteItemRemotely(item)
-    expect(result.ok).toBe(true)
-    expect(databaseMock.deleteRow).toHaveBeenNthCalledWith(1, {
-      databaseId: 'databaseA',
-      rowId: 'item-uuid',
-      tableId: 'collectionA',
-    })
-    expect(databaseMock.deleteFile).toHaveBeenCalledTimes(2)
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(1, { bucketId: 'bucketA', fileId: 'photo-uuid-1' })
-    expect(databaseMock.deleteFile).toHaveBeenNthCalledWith(2, { bucketId: 'bucketA', fileId: 'photo-uuid-3' })
-    logger.enable()
+    const result = await deleteItemRemotely(mockItem())
+    expect(result).toStrictEqual(Result.ok('item deleted'))
+    expect(convexMock.mutation).toHaveBeenCalledWith('items:remove', { id: 'rec234' })
   })
 
-  it('itemToAppWriteModel A valid', () => {
-    const item = mockItem({ $id: 'some-item-uuid' })
-    const result = itemToAppWriteModel(item)
-    expect(result.ok).toBe(true)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`undefined`)
-    expect(Result.unwrap(result).value).toMatchSnapshot()
-  })
-
-  it('itemToAppWriteModel B invalid', () => {
-    const item = mockItem({ reference: '' })
-    const result = itemToAppWriteModel(item)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`"Invalid length: Expected !0 but received 0"`)
-    expect(Result.unwrap(result).value).toMatchInlineSnapshot(`undefined`)
-  })
-
-  it('itemToAppWriteModel C price -1 => null', () => {
-    const item = mockItem({ price: -1 })
-    const result = itemToAppWriteModel(item)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`undefined`)
-    expect(Result.unwrap(result).value?.price).toMatchInlineSnapshot(`null`)
-  })
-
-  it('itemToAppWriteModel D drawer -1 => null', () => {
-    const item = mockItem({ drawer: -1 })
-    const result = itemToAppWriteModel(item)
-    expect(Result.unwrap(result).error).toMatchInlineSnapshot(`undefined`)
-    expect(Result.unwrap(result).value?.drawer).toMatchInlineSnapshot(`null`)
+  it('deleteItemRemotely B failure', async () => {
+    convexMock.mutation.mockRejectedValueOnce(new ConvexError({ code: 'ITEM_NOT_FOUND' }))
+    const result = await deleteItemRemotely(mockItem())
+    expect(result).toStrictEqual(Result.error(errorCopy.ITEM_NOT_FOUND))
   })
 })

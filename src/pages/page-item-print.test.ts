@@ -1,13 +1,14 @@
 import type { clearElementsForPrint } from '../utils/browser.utils'
 import type { updateItem } from '../utils/item.utils'
 import { mockItem } from '../utils/mock.utils'
-import { findItemById, handlePrintAction } from './page-item-print.utils'
+import { findItemOrThrow, handlePrintAction } from './page-item-print.utils'
 
 vi.mock(import('../utils/browser.utils'), () => ({
   clearElementsForPrint: vi.fn<typeof clearElementsForPrint>(),
 }))
 
-vi.mock(import('../utils/item.utils'), () => ({
+vi.mock(import('../utils/item.utils'), async importOriginal => ({
+  ...(await importOriginal()),
   updateItem: vi.fn<typeof updateItem>(),
 }))
 
@@ -19,17 +20,17 @@ describe('page-item-print.utils', () => {
     vi.stubGlobal('print', vi.fn())
   })
 
-  it('findItemById A should return matching item', async () => {
+  it('findItemOrThrow A should return the item matching the reference, case-insensitive', async () => {
     const { state } = await import('../utils/state.utils')
-    const item = mockItem({ $id: 'item-a' })
+    const item = mockItem({ reference: 'Item-A' })
     state.items = [item]
-    expect(findItemById('item-a')).toStrictEqual(item)
+    expect(findItemOrThrow('item-a')).toStrictEqual(item)
   })
 
-  it('findItemById B should throw when item does not exist', async () => {
+  it('findItemOrThrow B should throw when item does not exist', async () => {
     const { state } = await import('../utils/state.utils')
     state.items = []
-    expect(() => findItemById('missing')).toThrow('Item with id "missing" not found ;(')
+    expect(() => findItemOrThrow('missing')).toThrow('Item with reference "missing" not found ;(')
   })
 
   it('handlePrintAction A should mark item as printed and show success', async () => {

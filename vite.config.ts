@@ -5,7 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 import { cspNonce } from './src/plugins/csp-nonce.ts'
 
-const imagesCacheMaxEntries = 500
+// opaque responses take about 7 MB of quota each in Chrome until Convex storage is confirmed to send CORS headers
+const imagesCacheMaxEntries = 200
 const imagesCacheMaxAgeSeconds = 2_592_000 // 30 days
 const externalCacheMaxEntries = 200
 const externalCacheMaxAgeSeconds = 86_400 // 1 day
@@ -34,11 +35,11 @@ export default defineConfig({
           {
             handler: 'CacheFirst',
             options: {
-              cacheName: 'appwrite-images',
+              cacheName: 'convex-images',
               cacheableResponse: { statuses: [0, httpStatusOk] },
               expiration: { maxAgeSeconds: imagesCacheMaxAgeSeconds, maxEntries: imagesCacheMaxEntries },
             },
-            urlPattern: /cloud\.appwrite\.io\/v1\/storage/u,
+            urlPattern: /\.convex\.cloud\/api\/storage\//u,
           },
           {
             handler: 'NetworkFirst',
@@ -64,8 +65,8 @@ export default defineConfig({
   },
   test: {
     coverage: {
-      exclude: ['**/*.types.ts', '**/*.tsx', '**/*.d.ts', '**/*.css', '**/*.snap', 'src/pwa.ts', 'src/db/db.ts'],
-      include: ['src'],
+      exclude: ['**/*.types.ts', '**/*.tsx', '**/*.d.ts', '**/*.css', '**/*.snap', 'src/pwa.ts', 'src/db/db.ts', 'convex/_generated', 'convex/tsconfig.json'],
+      include: ['src', 'convex'],
       provider: 'v8' as const,
       reporter: [['text', { maxCols: 120 }], 'lcov'],
       thresholds: {
@@ -74,7 +75,7 @@ export default defineConfig({
     },
     environment: 'happy-dom',
     globals: true,
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'convex/**/*.test.ts'],
     reporters: ['dot'],
     silent: true,
   },

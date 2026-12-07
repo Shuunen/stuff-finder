@@ -12,7 +12,7 @@ async function isPhotoBroken(item: Item) {
     await image.decode()
     return false
   } catch {
-    logger.warn('photo fails to load', { id: item.$id, name: item.name })
+    logger.warn('photo fails to load', { id: item.id, name: item.name })
     return true
   }
 }

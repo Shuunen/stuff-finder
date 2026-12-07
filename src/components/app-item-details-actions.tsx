@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { copyToClipboard } from 'shuutils'
 import type { Item } from '../types/item.types'
 import { clearDraft, getDraftKey } from '../utils/draft.utils'
+import { itemEditPath } from '../utils/item-path.utils'
 import { deleteItem } from '../utils/item.utils'
 import { logger } from '../utils/logger.utils'
 import { navigate } from '../utils/navigation.utils'
@@ -39,7 +40,7 @@ export function AppItemDetailsActions({ className, item }: Readonly<{ className?
 
   function doEdit() {
     logger.info('editing item', item)
-    navigate(`/item/edit/${item.$id}`)
+    navigate(itemEditPath(item))
   }
 
   async function doClone() {
@@ -50,7 +51,7 @@ export function AppItemDetailsActions({ className, item }: Readonly<{ className?
       details: item.details,
       drawer: item.drawer.toString(),
       name: item.name,
-      photo: item.photos[0],
+      photo: item.photos[0]?.url,
       price: item.price.toString(),
       reference: item.reference,
       status: item.status,

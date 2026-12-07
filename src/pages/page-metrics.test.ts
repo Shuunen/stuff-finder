@@ -27,10 +27,10 @@ const boxAnalysis: BoxAnalysis = {
 
 const mockItems: Item[] = [
   mockItem({
-    $id: '1',
     box: 'A (apple)',
     brand: 'Apple',
     details: 'iPhone 12',
+    id: '1',
     isPrinted: true,
     name: 'iPhone 12',
     price: 500,
@@ -38,10 +38,10 @@ const mockItems: Item[] = [
     status: 'bought',
   }),
   mockItem({
-    $id: '2',
     box: 'B (usb & audio)',
     brand: 'Sony',
     details: 'Wireless headphones',
+    id: '2',
     isPrinted: false,
     name: 'WH-1000XM4',
     price: 300,
@@ -49,10 +49,10 @@ const mockItems: Item[] = [
     status: 'for-sell',
   }),
   mockItem({
-    $id: '3',
     box: 'A (apple)',
     brand: 'Apple',
     details: 'iPad Pro',
+    id: '3',
     isPrinted: true,
     name: 'iPad Pro',
     price: 0, // No price
@@ -60,10 +60,10 @@ const mockItems: Item[] = [
     status: 'bought',
   }),
   mockItem({
-    $id: '4',
     box: '',
     brand: '',
     details: 'Old cable',
+    id: '4',
     isPrinted: false,
     name: 'USB Cable',
     photos: [], // No photos
@@ -72,10 +72,10 @@ const mockItems: Item[] = [
     status: 'lost',
   }),
   mockItem({
-    $id: '5',
     box: 'C (couteau)',
     brand: 'Generic',
     details: 'Power cable',
+    id: '5',
     isPrinted: true,
     name: 'Power Cable',
     photos: undefined, // No photos
@@ -159,7 +159,7 @@ describe('page-metrics.utils', () => {
   it('getTopValueItems B should handle items without prices', () => {
     const itemsWithoutPrices: Item[] = [
       mockItem({
-        $id: '1',
+        id: '1',
         name: 'Item 1',
         price: 0,
         reference: 'REF1',
@@ -178,19 +178,19 @@ describe('page-metrics.utils', () => {
   it('getToGiveItemsCount B should count items with to-give status', () => {
     const itemsWithToGive = [
       mockItem({
-        $id: '1',
+        id: '1',
         name: 'Item to give 1',
         reference: 'GIVE1',
         status: 'to-give',
       }),
       mockItem({
-        $id: '2',
+        id: '2',
         name: 'Item to give 2',
         reference: 'GIVE2',
         status: 'to-give',
       }),
       mockItem({
-        $id: '3',
+        id: '3',
         name: 'Item not to give',
         reference: 'NOGIVE',
         status: 'bought',
@@ -203,7 +203,7 @@ describe('page-metrics.utils', () => {
   it('getItemsNotPrinted A should return items that are not printed', () => {
     const result = getItemsNotPrinted(mockItems)
 
-    expect(result.map(item => item.$id)).toMatchInlineSnapshot(`
+    expect(result.map(item => item.id)).toMatchInlineSnapshot(`
       [
         "2",
         "4",
@@ -214,7 +214,7 @@ describe('page-metrics.utils', () => {
   it('getItemsWithoutLocation A should return items without box location', () => {
     const result = getItemsWithoutLocation(mockItems)
 
-    expect(result.map(item => item.$id)).toMatchInlineSnapshot(`
+    expect(result.map(item => item.id)).toMatchInlineSnapshot(`
       [
         "4",
       ]
@@ -224,7 +224,7 @@ describe('page-metrics.utils', () => {
   it('getItemsWithoutPrice A should return items without valid price', () => {
     const result = getItemsWithoutPrice(mockItems)
 
-    expect(result.map(item => item.$id)).toMatchInlineSnapshot(`
+    expect(result.map(item => item.id)).toMatchInlineSnapshot(`
       [
         "3",
         "4",
@@ -235,7 +235,7 @@ describe('page-metrics.utils', () => {
   it('getItemsWithoutPhoto A should return items without photos', () => {
     const result = getItemsWithoutPhoto(mockItems)
 
-    expect(result.map(item => item.$id)).toMatchInlineSnapshot(`
+    expect(result.map(item => item.id)).toMatchInlineSnapshot(`
       [
         "4",
         "5",
@@ -250,10 +250,10 @@ describe('page-metrics.utils', () => {
     expect(result.itemsWithoutLocation).toHaveLength(1)
     expect(result.itemsWithoutPhoto).toHaveLength(2)
     expect(result.itemsWithoutPrice).toHaveLength(2)
-    expect(result.itemsNotPrinted[0]?.$id).toMatchInlineSnapshot(`"2"`)
-    expect(result.itemsWithoutLocation[0]?.$id).toMatchInlineSnapshot(`"4"`)
-    expect(result.itemsWithoutPhoto[0]?.$id).toMatchInlineSnapshot(`"4"`)
-    expect(result.itemsWithoutPrice[0]?.$id).toMatchInlineSnapshot(`"3"`)
+    expect(result.itemsNotPrinted[0]?.id).toMatchInlineSnapshot(`"2"`)
+    expect(result.itemsWithoutLocation[0]?.id).toMatchInlineSnapshot(`"4"`)
+    expect(result.itemsWithoutPhoto[0]?.id).toMatchInlineSnapshot(`"4"`)
+    expect(result.itemsWithoutPrice[0]?.id).toMatchInlineSnapshot(`"3"`)
   })
 
   it('sortBoxAnalysis A should sort by name and size the bars on the number of items', () => {
@@ -298,16 +298,22 @@ describe('page-metrics.utils', () => {
     expect(calculateAverageValue(0, 0)).toBe(0)
   })
 
-  it('getItemsWithPhotoUrl A should return only items with a photo url instead of an upload id', () => {
+  it('getItemsWithPhotoUrl A should return only items with a photo url instead of a storage id', () => {
     const items = [
-      mockItem({ $id: 'a', photos: ['abc-photo-0-webp'] }),
-      mockItem({ $id: 'b', photos: ['https://example.com/photo.png'] }),
-      mockItem({ $id: 'c', photos: ['abc-photo-0-webp', 'data:image/webp;base64,AAAA'] }),
-      mockItem({ $id: 'd', photos: [] }),
+      mockItem({ id: 'a', photos: [{ ref: 'kg2storageid', url: 'https://x.convex.cloud/api/storage/a' }] }),
+      mockItem({ id: 'b', photos: [{ ref: 'https://example.com/photo.png', url: 'https://example.com/photo.png' }] }),
+      mockItem({
+        id: 'c',
+        photos: [
+          { ref: 'kg2storageid', url: 'https://x.convex.cloud/api/storage/a' },
+          { ref: 'data:image/webp;base64,AAAA', url: 'data:image/webp;base64,AAAA' },
+        ],
+      }),
+      mockItem({ id: 'd', photos: [] }),
     ]
     const result = getItemsWithPhotoUrl(items)
 
-    expect(result.map(item => item.$id)).toMatchInlineSnapshot(`
+    expect(result.map(item => item.id)).toMatchInlineSnapshot(`
       [
         "b",
         "c",

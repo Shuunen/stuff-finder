@@ -1,67 +1,67 @@
 import { clone } from 'shuutils'
+import { mockSettingsForm } from './forms.mock'
 import { alignClipboard, createCheckboxField, createSelectField, createTextField, getFieldError, optionsToLabels, updateForm, validateForm } from './forms.utils'
-import { settingsForm } from './settings.utils'
 
 describe('forms.utils', () => {
   it('updateForm A should update form fields with valid values', () => {
-    const form = clone(settingsForm)
-    const updatedFields = { bucketId: 'new-bucket-id', collectionId: 'new-collection-id' }
+    const form = clone(mockSettingsForm)
+    const updatedFields = { convexUrl: 'https://new-animal-1.convex.cloud', wrap: 'newwrapkey' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
     expect(updatedForm.isTouched).toBe(true)
-    expect(updatedForm.fields.bucketId.value).toBe('new-bucket-id')
-    expect(updatedForm.fields.collectionId.value).toBe('new-collection-id')
+    expect(updatedForm.fields.convexUrl.value).toBe('https://new-animal-1.convex.cloud')
+    expect(updatedForm.fields.wrap.value).toBe('newwrapkey')
   })
 
   it('updateForm B should skip invalid field keys', () => {
-    const form = clone(settingsForm)
+    const form = clone(mockSettingsForm)
     const updatedFields = { '': 'empty-key', nonExistentField: 'some-value' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
     expect(updatedForm.isTouched).toBe(true)
-    expect(updatedForm.fields.bucketId.value).toBe('')
+    expect(updatedForm.fields.convexUrl.value).toBe('')
   })
 
   it('updateForm C should skip invalid values', () => {
-    const form = clone(settingsForm)
-    const updatedFields = { bucketId: '' }
+    const form = clone(mockSettingsForm)
+    const updatedFields = { convexUrl: '' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
     expect(updatedForm.isTouched).toBe(true)
-    expect(updatedForm.fields.bucketId.value).toBe('')
+    expect(updatedForm.fields.convexUrl.value).toBe('')
   })
 
   it('updateForm D should update only existing fields', () => {
-    const form = clone(settingsForm)
-    const updatedFields = { bucketId: 'valid-bucket', nonExistentField: 'ignored-value' }
+    const form = clone(mockSettingsForm)
+    const updatedFields = { convexUrl: 'https://valid-animal-1.convex.cloud', nonExistentField: 'ignored-value' }
     const { hasChanged, updatedForm } = updateForm(form, updatedFields)
     expect(hasChanged).toBe(true)
     expect(updatedForm.isTouched).toBe(true)
-    expect(updatedForm.fields.bucketId.value).toBe('valid-bucket')
+    expect(updatedForm.fields.convexUrl.value).toBe('https://valid-animal-1.convex.cloud')
     expect(updatedForm.fields).not.toHaveProperty('nonExistentField')
   })
 
   it('updateForm E should handle checkbox fields properly', () => {
     const formWithCheckbox = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        ...settingsForm.fields,
+        ...mockSettingsForm.fields,
         acceptTerms: createCheckboxField({ label: 'Accept Terms' }),
       },
     }
-    const updatedFields = { acceptTerms: 'true', bucketId: 'valid-bucket' }
+    const updatedFields = { acceptTerms: 'true', convexUrl: 'https://valid-animal-1.convex.cloud' }
     const { hasChanged, updatedForm } = updateForm(formWithCheckbox, updatedFields)
     expect(hasChanged).toBe(true)
     expect(updatedForm.isTouched).toBe(true)
     expect(updatedForm.fields.acceptTerms.value).toBe(true)
-    expect(updatedForm.fields.bucketId.value).toBe('valid-bucket')
+    expect(updatedForm.fields.convexUrl.value).toBe('https://valid-animal-1.convex.cloud')
   })
 
   it('updateForm F should convert false string to boolean for checkbox', () => {
     const formWithCheckbox = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        ...settingsForm.fields,
+        ...mockSettingsForm.fields,
         acceptTerms: createCheckboxField({ label: 'Accept Terms', value: true }),
       },
     }
@@ -74,26 +74,25 @@ describe('forms.utils', () => {
 
   it('validateForm A invalid field value', () => {
     const form = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        ...settingsForm.fields,
-        bucketId: { ...settingsForm.fields.bucketId, value: 'azerty' },
+        ...mockSettingsForm.fields,
+        convexUrl: { ...mockSettingsForm.fields.convexUrl, value: 'azerty' },
       },
     }
     const { hasChanged, updatedForm } = validateForm(form)
     expect(updatedForm).toMatchSnapshot()
-    expect(hasChanged).toBe(false)
+    expect(hasChanged).toBe(true)
     expect(updatedForm.isValid).toBe(false)
-    expect(updatedForm.errorMessage).toMatchInlineSnapshot(`"AppWrite database id is required"`)
+    expect(updatedForm.errorMessage).toMatchInlineSnapshot(`"Convex deployment URL is invalid, "azerty""`)
   })
 
   it('validateForm B valid form', () => {
     const form = {
-      ...settingsForm,
+      ...mockSettingsForm,
       fields: {
-        bucketId: { ...settingsForm.fields.bucketId, value: 'some-nice-bucket-uuid' },
-        collectionId: { ...settingsForm.fields.collectionId, value: 'some-nice-collection-uuid' },
-        databaseId: { ...settingsForm.fields.databaseId, value: 'some-nice-database-uuid' },
+        convexUrl: { ...mockSettingsForm.fields.convexUrl, value: 'https://happy-animal-123.convex.cloud' },
+        wrap: { ...mockSettingsForm.fields.wrap, value: 'somewrapkey' },
       },
     }
     const { hasChanged, updatedForm } = validateForm(form)
@@ -104,15 +103,13 @@ describe('forms.utils', () => {
   })
 
   it('validateForm C empty cases', () => {
-    const settingsFormAlternative = clone(settingsForm)
-    settingsFormAlternative.fields.bucketId.isRequired = false
-    settingsFormAlternative.fields.collectionId.isRequired = false
+    const settingsFormAlternative = clone(mockSettingsForm)
+    settingsFormAlternative.fields.convexUrl.isRequired = false
     const form = {
       ...settingsFormAlternative,
       fields: {
-        bucketId: { ...settingsFormAlternative.fields.bucketId, value: '' },
-        collectionId: { ...settingsFormAlternative.fields.collectionId, value: undefined },
-        databaseId: { ...settingsFormAlternative.fields.databaseId, value: 'some-nice-database-uuid' },
+        convexUrl: { ...settingsFormAlternative.fields.convexUrl, value: '' },
+        wrap: { ...settingsFormAlternative.fields.wrap, value: undefined },
       },
     }
     // @ts-expect-error for testing purposes

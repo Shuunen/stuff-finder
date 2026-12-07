@@ -1,9 +1,11 @@
 // oxlint-disable promise/prefer-await-to-then
 import { lazy, useEffect } from 'react'
-import { Route, Routes, useNavigate } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { setNavigate } from '../utils/navigation.utils'
+import { shouldRedirectToSettings } from '../utils/settings.utils'
 import { AppHeader } from './app-header'
 import { AppLoader } from './app-loader'
+import { useIsSettingsRequired } from './use-is-settings-required'
 
 const AsyncPageHome = lazy(() => import('../pages/page-home').then(({ PageHome }) => ({ default: PageHome })))
 const AsyncPageError = lazy(() => import('../pages/page-error').then(({ PageError }) => ({ default: PageError })))
@@ -20,18 +22,21 @@ const AsyncPageKitchenSink = lazy(() => import('../pages/page-kitchen-sink').the
 
 export function AppRoutes() {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const isSettingsRequired = useIsSettingsRequired()
   useEffect(() => {
     setNavigate(navigate)
   }, [navigate])
   return (
     <>
       <AppHeader />
+      {shouldRedirectToSettings(isSettingsRequired, pathname) && <Navigate replace to="/settings" />}
       <Routes>
         <Route element={<AsyncPageHome />} path="/" />
         <Route element={<AsyncPageItemAddEdit />} path="/item/add/:id?" />
-        <Route element={<AsyncPageItemAddEdit isEdit />} path="/item/edit/:id" />
-        <Route element={<AsyncPageItemDetails />} path="/item/details/:id/:context?" />
-        <Route element={<AsyncPageItemPrint />} path="/item/print/:id" />
+        <Route element={<AsyncPageItemAddEdit isEdit />} path="/item/edit/:reference" />
+        <Route element={<AsyncPageItemDetails />} path="/item/details/:reference/:name?" />
+        <Route element={<AsyncPageItemPrint />} path="/item/print/:reference" />
         <Route element={<AsyncPageScan />} path="/scan" />
         <Route element={<AsyncPageBox />} path="/box/:box/:drawer?" />
         <Route element={<AsyncPageItems />} path="/items" />

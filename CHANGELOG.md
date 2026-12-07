@@ -2,6 +2,27 @@
 
 All notable changes to stuff-finder are documented here.
 
+## [4.0.0] - 2026-12-07
+
+### Added
+
+- Store your items and photos in your own Convex deployment by pasting its URL once in Settings, which checks the URL, normalises it and tells you if it is unreachable or runs an older or newer backend
+- Open an item from a readable address made of its reference and name, so a link or bookmark survives a reload
+- See a "Loading your items..." message on the first load, and a Retry button with a link to Settings when the items cannot be loaded, while the cached items stay usable
+- Get a clear message when another item already uses the same reference or barcode, whatever the letter case
+
+### Changed
+
+- Move the database from Appwrite to Convex, with unique references and barcodes checked on the server and photos kept in Convex storage
+- Upgrade the local cache in place and rebuild it by itself if the upgrade fails, closing older open tabs so they never use a stale cache
+- Cancel a save and remove the photos already uploaded when one photo fails to upload, so an item never ends up half saved
+- Show the item features only once a deployment URL is set
+
+### Removed
+
+- Drop the Appwrite connection and its settings, and the Appwrite migration banner in Settings
+- Hide the WrapAPI key field in Settings
+
 ## [3.5.0] - 2026-12-04
 
 ### Added

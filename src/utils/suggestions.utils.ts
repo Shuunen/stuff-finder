@@ -9,20 +9,20 @@ import { getAsin } from './url.utils'
 const keysToCapitalize = new Set(['details', 'name'])
 
 export const emptyItemSuggestions = {
-  $createdAt: [],
-  $id: [],
-  $updatedAt: [],
   barcode: [],
   box: [],
   brand: [],
+  createdAt: [],
   details: [],
   drawer: [],
+  id: [],
   isPrinted: [],
   name: [],
   photos: [],
   price: [],
   reference: [],
   status: ['bought'],
+  updatedAt: [],
 } satisfies Record<keyof Item, string[]>
 
 function priceParse(price?: number | string) {

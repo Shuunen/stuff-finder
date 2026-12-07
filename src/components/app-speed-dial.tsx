@@ -16,6 +16,7 @@ import { clearDraft, getDraftKey } from '../utils/draft.utils'
 import { logger } from '../utils/logger.utils'
 import { navigate } from '../utils/navigation.utils'
 import { AppQuickSearch } from './app-quick-search'
+import { useIsSettingsRequired } from './use-is-settings-required'
 
 const actions = [
   { handleClick: () => navigate('/'), icon: <HomeIcon />, name: 'Home' },
@@ -33,7 +34,8 @@ const actions = [
 ]
 
 // oxlint-disable-next-line max-lines-per-function
-export function AppSpeedDial({ isLoading = false, isSettingsRequired = false }: Readonly<{ isLoading?: boolean; isSettingsRequired?: boolean }>) {
+export function AppSpeedDial({ isLoading = false }: Readonly<{ isLoading?: boolean }>) {
+  const isSettingsRequired = useIsSettingsRequired()
   const { pathname: path } = useLocation()
   const [openForPath, setOpenForPath] = useState<string | null>(null)
   const isOpen = openForPath === path
@@ -70,7 +72,8 @@ export function AppSpeedDial({ isLoading = false, isSettingsRequired = false }: 
   const isHome = path === '/'
   const availableActions = useMemo(() => {
     const visibleActions = isHome ? actions.filter(action => action.name !== 'Home') : actions // already on home, a home button is useless
-    return isSettingsRequired ? visibleActions.filter(action => ['Home', 'Settings'].includes(action.name)) : visibleActions
+    // without a deployment url every other page sends back to Settings
+    return isSettingsRequired ? visibleActions.filter(action => action.name === 'Settings') : visibleActions
   }, [isHome, isSettingsRequired])
   const isQuickSearchAvailable = !isHome
 

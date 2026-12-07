@@ -31,6 +31,30 @@ export async function syncSettingsToDb(): Promise<void> {
   }
 }
 
+type Openable = Readonly<{ delete: () => Promise<void>; open: () => Promise<unknown> }>
+
+/**
+ * Opens the database, a failed upgrade deletes and recreates it once so the app still starts, with an empty cache
+ * @param database the database to open
+ * @returns true when the database is usable
+ */
+export async function openDatabase(database: Openable = db) {
+  try {
+    await database.open()
+    return true
+  } catch (error) {
+    logger.error('openDatabase failed, the local cache is deleted and recreated', error)
+  }
+  try {
+    await database.delete()
+    await database.open()
+    return true
+  } catch (error) {
+    logger.error('openDatabase failed again, the app runs without local cache', error)
+    return false
+  }
+}
+
 export async function loadFromDexie(): Promise<void> {
   try {
     const [items, credentialsMeta, displayMeta, itemsTimestampMeta, themeMeta] = await Promise.all([db.items.toArray(), db.meta.get('credentials'), db.meta.get('display'), db.meta.get('itemsTimestamp'), db.meta.get('theme')])
