@@ -36,5 +36,3 @@ export const itemSchema = object({
   status: picklist(itemStatus),
   updatedAt: fallback(string(), ''),
 })
-
-export const itemsSchema = array(itemSchema)

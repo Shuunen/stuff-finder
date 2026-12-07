@@ -1,7 +1,7 @@
 import { v } from 'convex/values'
 import { isNil } from 'es-toolkit'
 import type { Doc, Id } from './_generated/dataModel'
-import { internalMutation, mutation, query, type QueryCtx } from './_generated/server'
+import { mutation, query, type QueryCtx } from './_generated/server'
 import { checkItem, checkUnique, itemError, nowIso, refToUrl, removeUnusedFiles, schemaVersion, toKey } from './helpers'
 import { itemFields } from './schema'
 
@@ -76,36 +76,5 @@ export const remove = mutation({
     const existing = await getOrThrow(ctx, id)
     await ctx.db.delete(id)
     await removeUnusedFiles(ctx, existing.photos)
-  },
-})
-
-/**
- * Groups items by legacy id, oldest first
- * @param docs the items
- * @returns the groups holding more than one item
- */
-function duplicatesByLegacyId(docs: Doc<'items'>[]) {
-  const groups = new Map<string, Doc<'items'>[]>()
-  for (const doc of docs) if (doc.legacyId !== undefined) groups.set(doc.legacyId, [...(groups.get(doc.legacyId) ?? []), doc])
-  return [...groups.values()].filter(group => group.length > 1).map(group => group.toSorted((first, second) => first._creationTime - second._creationTime))
-}
-
-/**
- * Removes the items imported twice, run with `npx convex run items:dedupeByLegacyId`
- * Keeps the oldest item of each legacy id and deletes the photos no remaining item uses
- */
-export const dedupeByLegacyId = internalMutation({
-  args: {},
-  handler: async ctx => {
-    const groups = duplicatesByLegacyId(await ctx.db.query('items').collect())
-    const extras = groups.flatMap(group => group.slice(1))
-    await Promise.all(extras.map(doc => ctx.db.delete(doc._id)))
-    const removedFiles = await removeUnusedFiles(
-      ctx,
-      extras.flatMap(doc => doc.photos),
-    )
-    const removedItems = extras.map(doc => ({ id: doc._id, legacyId: doc.legacyId }))
-    console.log('dedupeByLegacyId', { removedFiles, removedItems })
-    return { removedFiles, removedItems }
   },
 })

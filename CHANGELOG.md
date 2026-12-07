@@ -7,7 +7,6 @@ All notable changes to stuff-finder are documented here.
 ### Added
 
 - Store your items and photos in your own Convex deployment by pasting its URL once in Settings, which checks the URL, normalises it and tells you if it is unreachable or runs an older or newer backend
-- Import your Appwrite backup into Convex with `pnpm run import:backup`: a dry run that reports problems first, photo uploads that resume after an interruption, and a parity check once the import is done
 - Open an item from a readable address made of its reference and name, so a link or bookmark survives a reload
 - See a "Loading your items..." message on the first load, and a Retry button with a link to Settings when the items cannot be loaded, while the cached items stay usable
 - Get a clear message when another item already uses the same reference or barcode, whatever the letter case

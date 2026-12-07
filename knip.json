@@ -1,5 +1,4 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "ignore": ["brag/**"],
-  "entry": ["src/bin/import-backup.ts"]
+  "ignore": ["brag/**"]
 }

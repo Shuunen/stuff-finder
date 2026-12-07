@@ -1,7 +1,7 @@
 // @vitest-environment edge-runtime
 import { convexTest } from 'convex-test'
 import { invariant } from 'es-toolkit'
-import { api, internal } from './_generated/api'
+import { api } from './_generated/api'
 import type { Id } from './_generated/dataModel'
 import { schemaVersion } from './helpers'
 import schema from './schema'
@@ -239,31 +239,5 @@ describe('items remove', () => {
     const id = await test.mutation(api.items.create, baseItem)
     await test.mutation(api.items.remove, { id })
     await expect(test.mutation(api.items.remove, { id })).rejects.toMatchObject({ data: { code: 'ITEM_NOT_FOUND' } })
-  })
-})
-
-describe('items dedupeByLegacyId', () => {
-  it('keeps the oldest item of each legacy id and deletes unused photos', async () => {
-    const test = setup()
-    const sharedFile = await storeFile(test)
-    const extraFile = await storeFile(test)
-    const imported = { ...baseItem, createdAt: '2025-01-01T00:00:00.000Z', referenceKey: 'x13-anti-spy', updatedAt: '2025-01-01T00:00:00.000Z' }
-    const keptId = await test.run(ctx => ctx.db.insert('items', { ...imported, legacyId: 'x13', photos: [sharedFile] }))
-    const duplicateId = await test.run(ctx => ctx.db.insert('items', { ...imported, legacyId: 'x13', photos: [sharedFile, extraFile] }))
-    await test.run(ctx => ctx.db.insert('items', { ...imported, legacyId: 'unique', reference: 'unique', referenceKey: 'unique' }))
-    await test.mutation(api.items.create, { ...baseItem, reference: 'not-imported' })
-    const result = await test.mutation(internal.items.dedupeByLegacyId, {})
-    expect(result).toStrictEqual({ removedFiles: [extraFile], removedItems: [{ id: duplicateId, legacyId: 'x13' }] })
-    const items = await test.query(api.items.list, {})
-    const ids = items.map(item => item._id)
-    expect(ids).toHaveLength(3)
-    expect(ids).toContain(keptId)
-    await expect(fileExists(test, sharedFile)).resolves.toBe(true)
-  })
-
-  it('does nothing without duplicates', async () => {
-    const test = setup()
-    await test.mutation(api.items.create, baseItem)
-    await expect(test.mutation(internal.items.dedupeByLegacyId, {})).resolves.toStrictEqual({ removedFiles: [], removedItems: [] })
   })
 })
