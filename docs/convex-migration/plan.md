@@ -58,7 +58,7 @@ Existing data is backed up in `backup/` at the repo root (git-ignored, deleted o
 - `create` mutation: rejects a taken reference or barcode, inserts, sets `createdAt`, `updatedAt` and the keys, returns the new `_id`.
 - `update` mutation: throws `ConvexError({ code: "ITEM_NOT_FOUND", id })` on an unknown id; rejects a reference or barcode taken by another item; sets `updatedAt` and the keys; last write wins.
 - Uniqueness errors: `ConvexError({ code: "REFERENCE_EXISTS" | "BARCODE_EXISTS", value })`, checked through the key indexes inside the mutation (transactional, so two concurrent writes cannot both pass).
-- `dedupeByLegacyId` internal mutation (`npx convex run items:dedupeByLegacyId`): for each `legacyId` present more than once, keeps the oldest document and deletes the others, removing their storage ids only if no remaining item references them; prints what it removed.
+- `dedupeByLegacyId` internal mutation (`npx convex run --prod items:dedupeByLegacyId`): for each `legacyId` present more than once, keeps the oldest document and deletes the others, removing their storage ids only if no remaining item references them; prints what it removed.
 - `remove` mutation: deletes the item and the storage ids that no other item references.
 - `create` / `update` validate `photos`: each entry matches `^https?://` or is a non-empty id up to 64 chars, at most 20 entries.
 
@@ -136,8 +136,8 @@ Flow:
 
 1. Dry run (default): resolves photos, writes `import-report.json` (unresolved refs and collisions), prints counts. If items already exist in the deployment, prints the parity check (below).
 2. `--apply`: refuses to run when an unresolved ref remains (none in the current backup). Also refuses when references or barcodes collide (case-insensitive) inside the backup or with items already in the deployment, because `npx convex import` bypasses the mutations and their checks; the dry-run report lists the collisions so they are fixed in the backup before the run. Writes `referenceKey` / `barcodeKey` itself. Queries `list` and skips backup items whose slug already exists as a `legacyId`. Uploads photos sequentially with `generateUploadUrl`, recording each `filename -> storageId` in `import-state.json` after each upload so a re-run reuses them. Writes `items.jsonl` (`legacyId` = old `$id`, `createdAt` / `updatedAt` from the backup, `updatedAt` falling back to `createdAt` when empty, `photos` as refs).
-3. The user ingests: `npx convex import --table items --append items.jsonl`.
-4. The user re-runs the dry run: parity check prints backup count vs deployment count, backup items missing from the deployment, and `legacyId`s present more than once. Duplicates (only possible if the same `items.jsonl` was ingested twice) are listed with the exact command to remove them: `npx convex run items:dedupeByLegacyId`.
+3. The user ingests: `npx convex import --prod --table items --append items.jsonl`.
+4. The user re-runs the dry run: parity check prints backup count vs deployment count, backup items missing from the deployment, and `legacyId`s present more than once. Duplicates (only possible if the same `items.jsonl` was ingested twice) are listed with the exact command to remove them: `npx convex run --prod items:dedupeByLegacyId`.
 
 Never prints or writes the deployment URL (deployment name only); test: output and report contain no `https://`. Never deletes anything.
 
@@ -197,7 +197,7 @@ Safety: the implementer never runs `npx convex deploy`, logs in to Convex, runs 
 1. Deploy the backend: `npx convex deploy`, note the deployment URL.
 2. Dry run: `node src/bin/import-backup.ts --items backup/2026-12-06_stuff-finder_items.json --files backup/2026-12-06_stuff-finder_files.json --pictures backup/pictures --url ...`. Fix unresolved photos (none expected) and reference/barcode collisions.
 3. `--apply`: uploads photos, writes `items.jsonl`. Safe to re-run after an interruption.
-4. Ingest once: `npx convex import --table items --append items.jsonl`.
+4. Ingest once: `npx convex import --prod --table items --append items.jsonl`.
 5. Dry run again: parity check. If it lists duplicates, run the command it prints.
 6. Release the app; on first open the cache is cleared and Settings asks for the URL (WrapAPI key kept).
 7. Check items, photos, one edit and one add in the app.

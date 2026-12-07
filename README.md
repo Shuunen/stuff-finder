@@ -47,7 +47,7 @@ pnpm run import:backup -- --items backup/items.json --files backup/files.json --
 # 2. uploads the photos and writes items.jsonl, refused while the report lists issues, safe to re-run after an interruption
 pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud --apply
 # 3. ingest once
-npx convex import --table items --append items.jsonl
+npx convex import --prod --table items --append items.jsonl
 # 4. dry run again : the parity check compares the backup and the deployment
 pnpm run import:backup -- --items backup/items.json --files backup/files.json --pictures backup/pictures --url https://happy-animal-123.convex.cloud
 ```
@@ -65,7 +65,7 @@ Usage: node src/bin/import-backup.ts --items <file> --files <file> --pictures <d
 - **"This doesn't look like a Stuff Finder Convex deployment"** : check that the URL ends with `.convex.cloud` (a `.convex.site` URL is fixed automatically) and that the `convex/` folder of this repo is deployed.
 - **"This deployment runs an older schema"** : redeploy the `convex/` folder from this repo. **"newer schema"** : update the app.
 - **The default image is shown instead of a photo** : the photo file is missing from the deployment storage, the Convex logs show a `photo not found` warning with the item id.
-- **The parity check lists items imported more than once** : run `npx convex run items:dedupeByLegacyId`, it keeps the oldest copy and removes the photos no item uses any more.
+- **The parity check lists items imported more than once** : run `npx convex run --prod items:dedupeByLegacyId`, it keeps the oldest copy and removes the photos no item uses any more.
 - **"Could not load items"** : the cached items stay usable, use the Retry button once online or check the URL in Settings.
 
 ### Backup

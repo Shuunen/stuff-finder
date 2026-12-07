@@ -56,7 +56,7 @@ describe('import-backup.report', () => {
       'parity: 3 items in the backup, 4 in the deployment',
       'missing from the deployment (1): x15',
       'imported more than once (1): x13',
-      'remove the extra copies with: npx convex run items:dedupeByLegacyId',
+      'remove the extra copies with: npx convex run --prod items:dedupeByLegacyId',
     ])
   })
 

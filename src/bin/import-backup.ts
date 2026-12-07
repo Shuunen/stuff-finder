@@ -90,7 +90,7 @@ async function apply(options: ImportOptions, client: ConvexHttpClient, { report,
   )
   await writeFile(path.join(options.out, 'items.jsonl'), toJsonl(docs))
   console.log(`${docs.length} items written to items.jsonl, ${storageIds.size} photos uploaded or reused`)
-  console.log('next: npx convex import --table items --append items.jsonl, then run this dry run again to check the parity')
+  console.log('next: npx convex import --prod --table items --append items.jsonl, then run this dry run again to check the parity')
 }
 
 async function run(options: ImportOptions) {

@@ -71,7 +71,7 @@ Usage: node src/bin/import-backup.ts --items <file> --files <file> --pictures <d
   --out       where import-report.json, import-state.json and items.jsonl are written, default the current folder, never the backup folder
   --help      shows this help
 
-Then ingest with: npx convex import --table items --append items.jsonl`
+Then ingest with: npx convex import --prod --table items --append items.jsonl`
 
 /**
  * Case-insensitive key, the same as the backend uses to enforce uniqueness

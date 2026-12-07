@@ -76,7 +76,7 @@ export type Parity = ReturnType<typeof checkParity>
 export function parityLines(parity: Parity) {
   const lines = [`parity: ${parity.backupCount} items in the backup, ${parity.deploymentCount} in the deployment`]
   if (parity.missing.length > 0) lines.push(`missing from the deployment (${parity.missing.length}): ${parity.missing.join(', ')}`)
-  if (parity.duplicates.length > 0) lines.push(`imported more than once (${parity.duplicates.length}): ${parity.duplicates.join(', ')}`, 'remove the extra copies with: npx convex run items:dedupeByLegacyId')
+  if (parity.duplicates.length > 0) lines.push(`imported more than once (${parity.duplicates.length}): ${parity.duplicates.join(', ')}`, 'remove the extra copies with: npx convex run --prod items:dedupeByLegacyId')
   if (parity.missing.length === 0 && parity.duplicates.length === 0) lines.push('parity ok')
   return lines
 }
