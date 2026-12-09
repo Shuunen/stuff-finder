@@ -4,28 +4,28 @@ All notable changes to stuff-finder are documented here.
 
 ## [4.0.0] - 2026-12-07
 
-### Added
+### Added in 4.0.0
 
 - Store your items and photos in your own Convex deployment by pasting its URL once in Settings, which checks the URL, normalises it and tells you if it is unreachable or runs an older or newer backend
 - Open an item from a readable address made of its reference and name, so a link or bookmark survives a reload
 - See a "Loading your items..." message on the first load, and a Retry button with a link to Settings when the items cannot be loaded, while the cached items stay usable
 - Get a clear message when another item already uses the same reference or barcode, whatever the letter case
 
-### Changed
+### Changed in 4.0.0
 
 - Move the database from Appwrite to Convex, with unique references and barcodes checked on the server and photos kept in Convex storage
 - Upgrade the local cache in place and rebuild it by itself if the upgrade fails, closing older open tabs so they never use a stale cache
 - Cancel a save and remove the photos already uploaded when one photo fails to upload, so an item never ends up half saved
 - Show the item features only once a deployment URL is set
 
-### Removed
+### Removed in 4.0.0
 
 - Drop the Appwrite connection and its settings, and the Appwrite migration banner in Settings
 - Hide the WrapAPI key field in Settings
 
 ## [3.5.0] - 2026-12-04
 
-### Added
+### Added in 3.5.0
 
 - Send a `Content-Security-Policy` header that only runs the scripts of the app, with a nonce stamped on them at build time
 - Serve a `robots.txt` that lets crawlers index the site, in place of the misspelled `robot.txt`
@@ -37,7 +37,7 @@ All notable changes to stuff-finder are documented here.
 - Show the result count next to the back button on the search page on mobile
 - Share one app header, page title and list heading, and one image component for item photos, on every page
 
-### Changed
+### Changed in 3.5.0
 
 - Refresh the look of the forms, lists, floating dock, speed dial and item actions menu, with animated menus
 - Hide the home action of the speed dial on the home page
@@ -55,7 +55,7 @@ All notable changes to stuff-finder are documented here.
 - Keep a single web app manifest, the PWA plugin no longer generates a second one
 - Name the installed app Stuff Finder instead of @shuunen/stuff-finder
 
-### Fixed
+### Fixed in 3.5.0
 
 - Link the web app manifest from the page so the app can be installed
 - Accept brands of one or two characters (`HP`, `3M`), the text fields needed at least three
@@ -176,7 +176,7 @@ All notable changes to stuff-finder are documented here.
 - **Offline banner** — displayed when the device has no network connection
 - **Schema validation on IndexedDB reads** — credentials, display, and theme are validated with valibot on load, falling back to safe defaults if the stored value is malformed
 
-### Changed
+### Changed in 3.2.0
 
 - Dependencies bumped: appwrite 26, MUI 9.1, react-router 7.17, es-toolkit 1.47.1, vitest 4.1.8 and others
 
