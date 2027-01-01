@@ -2,5 +2,5 @@ allowBuilds:
   bun: true
   esbuild: false
 overrides:
-  glob@<14.0.6: ^14.0.7
+  glob@<14.0.6: ^15.0.0
   ws@<8.23.0: ^8.23.0
